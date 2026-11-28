@@ -60,6 +60,16 @@ class AccountsReceivable {
   final double? montoRestante;
   final double? totalNotaCredito;
 
+  /// El receptor pertenece al comprobante; la ficha puede seguir siendo genérica.
+  String get nombreReceptor {
+    final nombre = denominacionReceptor?.trim();
+    if (nombre != null && nombre.isNotEmpty) {
+      return nombre;
+    }
+    final nombreFicha = cliente?.razonSocial?.trim();
+    return nombreFicha != null && nombreFicha.isNotEmpty ? nombreFicha : '--';
+  }
+
   AccountsReceivable({
     this.id,
     this.diasCredito,

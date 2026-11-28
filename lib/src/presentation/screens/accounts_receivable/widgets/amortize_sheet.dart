@@ -184,7 +184,7 @@ class _CompactInfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cliente = account.tipoCuenta == 'CC'
-        ? account.cliente?.razonSocial ?? '--'
+        ? account.nombreReceptor
         : account.nombreProveedor ?? '--';
     final fechaVenc = account.fechaVencimiento != null
         ? DateFormat('dd/MM/yyyy').format(account.fechaVencimiento!)
@@ -318,7 +318,7 @@ class _InfoDetailSheet extends StatelessWidget {
         ? DateFormat('dd/MM/yyyy').format(account.fechaVencimiento!)
         : '--';
     final cliente = account.tipoCuenta == 'CC'
-        ? account.cliente?.razonSocial ?? '--'
+        ? account.nombreReceptor
         : account.nombreProveedor ?? '--';
     final vendedor = account.vendedor?.nombreCompleto ?? '--';
     final estado = account.estadoCredito ?? '--';

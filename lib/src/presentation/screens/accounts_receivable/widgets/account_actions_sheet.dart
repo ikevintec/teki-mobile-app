@@ -46,7 +46,7 @@ class _AccountActionsContent extends StatelessWidget {
 
   String get _personaNombre {
     if (tipoCuenta == 'CC') {
-      return account.cliente?.razonSocial ?? '--';
+      return account.nombreReceptor;
     }
     return account.nombreProveedor ?? '--';
   }
