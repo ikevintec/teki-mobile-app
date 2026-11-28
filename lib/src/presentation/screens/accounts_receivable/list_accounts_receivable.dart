@@ -58,7 +58,7 @@ class _AccountsReceivableListSectionState
 
   String _personaItem(AccountsReceivable item) {
     if (widget.tipoCuenta == 'CC') {
-      return item.cliente?.razonSocial ?? '--';
+      return item.nombreReceptor;
     }
     return item.nombreProveedor ?? '--';
   }
