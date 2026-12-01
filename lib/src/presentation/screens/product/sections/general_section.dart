@@ -331,14 +331,14 @@ class ProductGeneralSection extends HookConsumerWidget {
                 Expanded(
                   child: CustomSwitch(
                     title: "IGV",
-                    value: formProvider.igv,
-                    onChanged: notifier.setIgv,
+                    value: formProvider.tipoAfectacion == '10',
+                    onChanged: notifier.setGravado,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 20),
-            if (formProvider.igv == true) ...[
+            if (formProvider.tipoAfectacion == '10') ...[
               CustomSwitch(
                 title: "Aplicar impuestos",
                 value: formProvider.precioCompraIncImp,

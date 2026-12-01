@@ -197,8 +197,9 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     changePrice();
   }
 
-  void setIgv(bool igv) {
-    state = state.copyWith(igv: igv);
+  /// El switch «IGV» edita la afectación (10 gravado / 20 exonerado); el flag igv del producto ya no se edita.
+  void setGravado(bool gravado) {
+    state = state.copyWith(tipoAfectacion: gravado ? '10' : '20');
     changePrice();
   }
 
@@ -356,6 +357,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         moneda: product.moneda ?? 'PEN',
         factor: product.factor ?? 1,
         igv: product.igv ?? true,
+        tipoAfectacion: (product.tipoAfectacion ?? '').isEmpty ? '10' : product.tipoAfectacion!,
         validacionLote: product.validacionLote ?? false,
         tipoLote: product.tipoLote ?? 'Lote',
         tipoProducto: product.tipoProducto ?? 'ARTICULO',
@@ -424,14 +426,15 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
   // Add other setters as needed
   changePrice() {
     final config = ref.read(sesionProvider).config;
-    final igv = state.igv;
+    // Solo un gravado (afectación 10) cuyo precio guardado incluye IGV lleva IGV en la compra, como en la web.
+    final llevaIgv = state.tipoAfectacion == '10' && state.igv;
     final igvAmount = config!.igv;
     final precioCompraIncImp = state.precioCompraIncImp;
     final precioCompraTemporal = state.precioCompraTemporal;
     final factor = state.factor;
-    if (!igv) {
+    if (!llevaIgv) {
       state = state.copyWith(
-        precioCompra: (precioCompraTemporal * (1.0 + igvAmount!)),
+        precioCompra: precioCompraTemporal,
         precioCompraNeto: precioCompraTemporal,
       );
     } else {
@@ -515,7 +518,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       favorito: state.favorito,
       empresa: state.empresa,
       imagenes: _buildImagenes(),
-      tipoAfectacion: state.igv ? '10' : '20',
+      tipoAfectacion: state.tipoAfectacion,
     );
   }
 

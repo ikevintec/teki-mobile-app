@@ -224,7 +224,8 @@ class RemoteProducts extends ProductsDatasource {
   @override
   Future<Product> updateProduct(Product product) async {
     try {
-      final response = await dio.put('/products', data: product.toJson());
+      // El flag igv ya no se edita: sin él, el backend conserva el del producto y toma la afectación enviada.
+      final response = await dio.put('/products', data: product.toJson()..remove('igv'));
       return Product.fromJson(response.data);
     } on DioException catch (e) {
       if (e.message == 'SESSION_EXPIRED') {

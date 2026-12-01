@@ -126,5 +126,12 @@ void main() {
         118.0,
       );
     });
+
+    test('un producto sin flag igv (null) no falla y se trata como igv = false', () {
+      final product = Product(
+        preciosVenta: [ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 100.0)],
+      );
+      expect(getPriceProduct(product, office, {'igv': 0.18}), closeTo(118.0, 0.001));
+    });
   });
 }

@@ -11,7 +11,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
       final elegido = contexto!.elegir(product, puntoVenta.id, (ops['qty'] as num?)?.toDouble() ?? 1);
       if(elegido?.precio == null) throw StateError('No hay precio comercial. Selecciona un precio o ingresa uno autorizado.');
       final igv = (ops['igv'] as num?)?.toDouble() ?? 0;
-      var precio = elegido!.precio! * (product.igv == false ? 1 + igv : 1);
+      var precio = elegido!.precio! * (product.igv != true ? 1 + igv : 1);
       if(ops.containsKey('porcentajeRecargoPorItem') && ops['absolute'] != true) {
         precio = precio / (1 + igv + ((ops['porcentajeRecargoPorItem'] as num?)?.toDouble() ?? 0) / 100) * (1 + igv);
       }
@@ -33,7 +33,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
         final wholesalePrice = _wholesale(listPrices, ops['qty']);
         if (wholesalePrice != null) {
           double price = wholesalePrice.precio ?? 0;
-          if (!product.igv!) {
+          if (product.igv != true) {
             price *= (1 + igv);
           }
           // Apply the same porcentajeRecargoPorItem adjustment as the default price
@@ -51,7 +51,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
           listPrices.firstWhere((pv) => pv.tipoPrecio == 'POR_DEFECTO', orElse: () => ProductPrice(precio: 0, tipoPrecio: 'POR_DEFECTO'));
       double defaultPrice = defaultPriceObj.precio ?? 0;
 
-      if (!product.igv!) {
+      if (product.igv != true) {
         defaultPrice *= (1 + igv);
       }
 

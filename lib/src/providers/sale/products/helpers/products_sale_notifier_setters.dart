@@ -611,7 +611,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
 
     double price = rawPrecio;
 
-    if (product.igv == false) {
+    if (product.igv != true) {
       price *= (1 + igv);
     }
 
