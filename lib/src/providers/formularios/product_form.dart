@@ -352,6 +352,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       final precioCompraTemporal = precioCompraIncImp
           ? precioCompra
           : product.precioCompraNeto ?? precioCompra;
+      final double factor = product.factor ?? 1;
       state = state.copyWith(
         nombre: product.nombre ?? '',
         codigo: product.codigo ?? '',
@@ -372,7 +373,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         unidad: product.unidad ?? state.unidades[0],
         unidadAlternativa: product.unidadAlternativa ?? state.unidades[0],
         moneda: product.moneda ?? 'PEN',
-        factor: product.factor ?? 1,
+        factor: factor,
         igv: product.igv ?? true,
         tipoAfectacion: (product.tipoAfectacion ?? '').isEmpty ? '10' : product.tipoAfectacion!,
         validacionLote: product.validacionLote ?? false,
@@ -394,6 +395,9 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         precioCompraNeto: precioCompraNeto,
         precioCompraIncImp: precioCompraIncImp,
         precioCompra: precioCompra,
+        // Igual que changePrice: sin esto la utilidad de cada precio editado sale 0 %.
+        precioCompraPorPieza: factor != 0 ? precioCompra / factor : 0.0,
+        precioCompraNetoPorPieza: factor != 0 ? precioCompraNeto / factor : 0.0,
         mostrarEnWeb: product.mostrarEnWeb ?? false,
         mostrarEnRestaurante: product.mostrarEnRestaurante ?? false,
         favorito: product.favorito ?? false,
@@ -489,6 +493,14 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     }
   }
 
+  /// Como la web: un gravado cuyo precio incluye IGV guarda el neto sin IGV; los demás, el mismo precio.
+  double precioNetoDeVenta(double precio) {
+    final llevaIgv = state.tipoAfectacion == '10' && state.igv;
+    if (!llevaIgv) return precio;
+    final tasa = ref.read(sesionProvider).config?.igv ?? 0.18;
+    return precio / (1.0 + tasa);
+  }
+
   //imprimir el estado actual
   Product formTomodel() {
     for (int i = 0; i < state.preciosVenta.length; i++) {
@@ -500,6 +512,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
             nombre: state.preciosVenta[i].tipoPrecio == 'ESPECIAL'
                 ? state.preciosVenta[i].nombre
                 : '',
+            precioNeto: precioNetoDeVenta(precioVenta.precio ?? 0.0),
           ),
           ...state.preciosVenta.sublist(i + 1),
         ],

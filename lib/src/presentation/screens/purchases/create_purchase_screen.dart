@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/supplier.dart';
+import 'package:teki_app/src/data/repositories/currency_repository_impl.dart';
 import 'package:teki_app/src/data/repositories/purchases_repository_impl.dart';
 import 'package:teki_app/src/presentation/screens/product/widget/product_picker_sheet.dart';
 import 'package:teki_app/src/presentation/widgets/app_bar/custom_app_bar.dart';
@@ -15,6 +17,7 @@ import 'package:teki_app/src/providers/products/products.dart';
 import 'package:teki_app/src/providers/purchases/purchase_form_provider.dart';
 import 'package:teki_app/src/utils/constants.dart';
 import 'package:teki_app/src/utils/notifications.dart';
+import 'package:teki_app/src/utils/serie_numero.dart';
 
 class CreatePurchaseScreen extends ConsumerStatefulWidget {
   const CreatePurchaseScreen({super.key});
@@ -106,6 +109,12 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       warningNotification('Selecciona el proveedor', fromTop: false);
       return;
     }
+    // Como la web: el comprobante es obligatorio y va como serie-número.
+    if (!patronSerieNumero.hasMatch(form.comprobante.trim())) {
+      warningNotification('Ingresa el comprobante como serie-número (F001-123)',
+          fromTop: false);
+      return;
+    }
     if (form.items.isEmpty) {
       warningNotification('Agrega al menos un producto', fromTop: false);
       return;
@@ -139,11 +148,17 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
     if (confirmar != true) return;
 
     try {
+      // Un producto en otra moneda guarda su costo convertido con el tipo de cambio.
+      final List<Currency> monedas =
+          form.items.any((it) => (it.product.moneda ?? 'PEN') != 'PEN')
+              ? await CurrencyRepositoryImpl().getCurrencies()
+              : const [];
       await ref.read(purchaseFormProvider.notifier).submit(
             idPuntoVenta: idPuntoVenta,
             idEstacionVenta: idEstacionVenta,
             codigoMoneda: 'PEN',
             igvRate: igvRate,
+            monedas: monedas,
           );
       if (mounted) {
         successNotification('Compra registrada · stock ingresado',
@@ -326,6 +341,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
                   initialValue: form.comprobante,
                   // Etiqueta corta y el ejemplo como pista: antes se cortaba.
                   decoration: _inputDeco('Número').copyWith(hintText: 'F001-123'),
+                  inputFormatters: [SerieNumeroFormatter()],
+                  textCapitalization: TextCapitalization.characters,
                   onChanged: notifier.setComprobante,
                 ),
               ),

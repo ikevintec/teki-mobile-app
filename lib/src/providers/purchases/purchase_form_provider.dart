@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:teki_app/src/providers/sale/credito_cuotas.dart';
 import 'package:teki_app/src/data/models/teki_model/cash_register_detail.dart';
+import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/office.dart';
 import 'package:teki_app/src/data/models/teki_model/payment_detail.dart';
 import 'package:teki_app/src/data/models/teki_model/payment_method.dart';
@@ -12,6 +13,7 @@ import 'package:teki_app/src/data/models/teki_model/sale_station.dart';
 import 'package:teki_app/src/data/models/teki_model/ticket_fee.dart';
 import 'package:teki_app/src/data/repositories/purchases_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/purchases_repository.dart';
+import 'package:teki_app/src/utils/moneda.dart';
 
 const Object _noValue = Object();
 
@@ -169,9 +171,13 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
     final item = PurchaseFormItem(product: product);
     // Precarga el último precio de compra con el sentido del switch: «sin IGV»
     // en una gravada toma el neto (como la web); si no, el precio con IGV.
-    final precioCompra = !state.incIgv && item.gravado
-        ? product.precioCompraNeto ?? product.precioCompra ?? 0
-        : product.precioCompra ?? 0;
+    // Un producto en otra moneda tiene el costo en esa moneda: se digita en soles.
+    final otraMoneda = (product.moneda ?? 'PEN') != 'PEN';
+    final precioCompra = otraMoneda
+        ? 0.0
+        : !state.incIgv && item.gravado
+            ? product.precioCompraNeto ?? product.precioCompra ?? 0
+            : product.precioCompra ?? 0;
     state = state.copyWith(items: [
       ...state.items,
       item.copyWith(precioCompra: precioCompra),
@@ -205,6 +211,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
     required int idEstacionVenta,
     required String codigoMoneda,
     required double igvRate,
+    List<Currency> monedas = const [],
   }) async {
     state = state.copyWith(submitting: true);
     try {
@@ -214,14 +221,18 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
       final items = state.items.map((it) {
         final precioConIgv = it.precioFinal(state.incIgv, igvRate);
         final precioNeto = it.precioNeto(state.incIgv, igvRate);
+        // Como la web: el costo del catálogo va en la moneda del producto, convertido con el tipo de cambio.
+        final monedaProducto = it.product.moneda ?? codigoMoneda;
+        double aProducto(double monto) =>
+            convertirMoneda(monto, codigoMoneda, monedaProducto, monedas);
         return PurchaseDetail(
           producto: Product(
             id: it.product.id,
             nombre: it.product.nombre,
-            moneda: codigoMoneda,
+            moneda: monedaProducto,
             factor: it.product.factor ?? 1,
-            precioCompra: precioConIgv,
-            precioCompraNeto: precioNeto,
+            precioCompra: aProducto(precioConIgv),
+            precioCompraNeto: aProducto(precioNeto),
             precioCompraIncImp: true,
             monedaReferencial: codigoMoneda,
             precioCompraReferencial: precioConIgv,

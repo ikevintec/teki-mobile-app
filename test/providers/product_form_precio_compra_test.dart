@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/response/login.dart';
 import 'package:teki_app/src/data/models/teki_model/config.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
+import 'package:teki_app/src/data/models/teki_model/product_price.dart';
 import 'package:teki_app/src/data/models/teki_model/unit_code.dart';
 import 'package:teki_app/src/data/models/teki_model/user.dart';
 import 'package:teki_app/src/domain/repositories/image_repository.dart';
@@ -93,5 +94,51 @@ void main() {
         [],
         _unidades);
     expect(form.state.precioCompraNeto, 10);
+  });
+
+  test('el precio de venta guarda su neto como la web: sin IGV solo en gravado con flag igv', () {
+    form.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompra: 0, preciosVenta: [
+          ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 11.8, precioNeto: 0),
+        ]),
+        [],
+        _unidades);
+    expect(form.formTomodel().preciosVenta!.single.precioNeto, closeTo(10, 1e-9));
+
+    form.loadDataFromProduct(
+        Product(nombre: 'E', tipoAfectacion: '20', igv: true, precioCompra: 0, preciosVenta: [
+          ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 11.8, precioNeto: 0),
+        ]),
+        [],
+        _unidades);
+    expect(form.formTomodel().preciosVenta!.single.precioNeto, 11.8);
+
+    form.loadDataFromProduct(
+        Product(nombre: 'S', tipoAfectacion: '10', igv: false, precioCompra: 0, preciosVenta: [
+          ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 11.8, precioNeto: 0),
+        ]),
+        [],
+        _unidades);
+    expect(form.formTomodel().preciosVenta!.single.precioNeto, 11.8);
+  });
+
+  test('editar un precio de un producto cargado recalcula la utilidad sobre su precio de compra', () {
+    form.loadDataFromProduct(
+        Product(
+          nombre: 'U',
+          tipoAfectacion: '10',
+          igv: true,
+          precioCompraIncImp: true,
+          precioCompra: 20,
+          precioCompraNeto: 16.95,
+          factor: 2,
+          preciosVenta: [ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 12, precioNeto: 0)],
+        ),
+        [],
+        _unidades);
+    expect(form.state.precioCompraPorPieza, closeTo(10, 1e-9));
+
+    form.modifyPrecioVenta(0, (p) => p.copyWith(precio: 15), false);
+    expect(form.state.preciosVenta.first.margenUtilidad, closeTo(50, 1e-9));
   });
 }

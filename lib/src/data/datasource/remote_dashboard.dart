@@ -2,12 +2,15 @@ import 'package:dio/dio.dart';
 import 'package:teki_app/src/data/models/response/daily_sales_summary.dart';
 import 'package:teki_app/src/data/models/response/dashboard_analytics.dart';
 import 'package:teki_app/src/data/models/response/top_product.dart';
+import 'package:teki_app/src/data/models/response/total_utilidad.dart';
 import 'package:teki_app/src/data/models/teki_model/total_counter.dart';
 import 'package:teki_app/src/domain/datasource/dashboard_datasource.dart';
 import 'package:teki_app/src/utils/api_client.constant.dart';
 
 class RemoteDashboardDatasource implements DashboardDatasource {
-  final Dio dio = ApiClient.dio;
+  final Dio dio;
+
+  RemoteDashboardDatasource({Dio? dio}) : dio = dio ?? ApiClient.dio;
 
   @override
   Future<TotalCounter> getSalesCount(int idPuntoVenta) async {
@@ -154,28 +157,37 @@ class RemoteDashboardDatasource implements DashboardDatasource {
   Future<DailySalesSummary> getTodaySalesSummary(
       Map<String, dynamic> params) async {
     try {
-      final response = await dio.get('/tickets', queryParameters: params);
-      final List<dynamic> tickets = response.data;
-
-      final Map<String, double> montos = {};
-      int count = 0;
-      for (final ticket in tickets) {
-        final t = Map<String, dynamic>.from(ticket);
-        final moneda = (t['codigoMoneda'] ?? 'PEN') as String;
-        final total = ((t['totalVenta'] ?? 0) as num).toDouble();
-        final esNotaCredito = (t['tipoComprobante'] ?? '').toString() == '07';
-        // Las NC restan monto y no cuentan como venta realizada.
-        montos[moneda] = (montos[moneda] ?? 0) + (esNotaCredito ? -total : total);
-        if (!esNotaCredito) count++;
+      // Como el reporte de ventas de la web: canal plataforma, montos por moneda
+      // calculados en el backend (F + B + NV + ND − NC) y solo F/B/NV cuentan como venta.
+      final filtros = {...params, 'filtroCanal': 'PLATFORM'};
+      final respuestas = await Future.wait([
+        dio.get('/tickets/operations/totales', queryParameters: filtros),
+        dio.get('/tickets', queryParameters: {
+          ...filtros,
+          'filtroTipoComprobante': const ['01', '03', 'NV'],
+          'pageNumber': '0',
+          'perPage': '1',
+        }),
+      ]);
+      final montos = <MontoMonedaVenta>[];
+      for (final fila in respuestas[0].data as List) {
+        final t = Map<String, dynamic>.from(fila as Map);
+        final moneda = t['codigoMoneda'] as String?;
+        if (moneda == null) continue;
+        double v(String k) => ((t[k] ?? 0) as num).toDouble();
+        montos.add(MontoMonedaVenta(
+          moneda: moneda,
+          monto: v('totalFacturas') +
+              v('totalBoletas') +
+              v('totalNotasVenta') +
+              v('totalNotasDebito') -
+              v('totalNotasCredito'),
+        ));
       }
-
-      if (montos.isEmpty) montos['PEN'] = 0;
-      return DailySalesSummary(
-        totalVentas: count,
-        montos: montos.entries
-            .map((e) => MontoMonedaVenta(moneda: e.key, monto: e.value))
-            .toList(),
-      );
+      if (montos.isEmpty) montos.add(const MontoMonedaVenta(moneda: 'PEN', monto: 0));
+      final conteo = TotalCounter.fromJson(
+          Map<String, dynamic>.from(respuestas[1].data as Map));
+      return DailySalesSummary(totalVentas: conteo.total, montos: montos);
     } on DioException catch (e) {
       if (e.message == 'SESSION_EXPIRED') throw Exception('Sesión expirada');
       if (e.response == null) rethrow;
@@ -246,4 +258,24 @@ class RemoteDashboardDatasource implements DashboardDatasource {
   Future<List<VendorSummary>> getVendorsSummary(Map<String, dynamic> params) =>
       _getAnalyticsList('/summary-vendedores', params, VendorSummary.fromJson,
           label: 'Ventas por vendedor', paginated: true);
+
+  @override
+  Future<List<TotalUtilidad>> getTotalesUtilidad(
+      Map<String, dynamic> params) async {
+    try {
+      final response = await dio.get('/tickets/operations/totales-utilidad',
+          queryParameters: {...params, 'filtroCanal': 'PLATFORM'});
+      return (response.data as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .where((e) => e['codigoMoneda'] != null)
+          .map(TotalUtilidad.fromJson)
+          .toList();
+    } on DioException catch (e) {
+      if (e.message == 'SESSION_EXPIRED') throw Exception('Sesión expirada');
+      if (e.response == null) rethrow;
+      final resData = e.response?.data;
+      final message = (resData is Map ? (resData['mensaje'] ?? resData['message']) : null) ?? e.message ?? 'Error de conexión';
+      return Future.error('❌ Utilidad: $message');
+    }
+  }
 }

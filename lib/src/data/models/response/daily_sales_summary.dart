@@ -1,6 +1,5 @@
-/// Resumen de las ventas de un día: cantidad de comprobantes y montos por
-/// moneda. Se calcula en el cliente a partir del listado de tickets del día
-/// (las notas de crédito restan monto y no cuentan como venta).
+/// Resumen de las ventas de un día: cantidad de comprobantes de venta (F/B/NV)
+/// y montos por moneda con las notas ya aplicadas, como los totales de la web.
 class DailySalesSummary {
   final int totalVentas;
   final List<MontoMonedaVenta> montos;

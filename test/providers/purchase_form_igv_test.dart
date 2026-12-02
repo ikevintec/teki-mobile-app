@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/response/purchase_response.dart';
+import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/payment_method.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/models/teki_model/purchase.dart';
@@ -142,5 +143,45 @@ void main() {
     expect(items[1].precioCompraNeto, 10);
     expect(items[1].producto!.precioCompraNeto, 10);
     expect(repo.guardada!.movimientoCaja!.pagos!.first.monto, closeTo(21.8, 1e-9));
+  });
+
+  test('un producto en dólares guarda su costo convertido; la línea sigue en soles', () async {
+    final repo = _Repo();
+    final notifier = PurchaseFormNotifier(repo);
+    notifier.addProduct(Product(id: 3, nombre: 'USD', tipoAfectacion: '10', moneda: 'USD', precioCompra: 1));
+    // El costo de 1 dólar no se precarga como si fueran soles.
+    expect(notifier.state.items.single.precioCompra, 0);
+    notifier.setPrecio(0, 37.5);
+    notifier.setMetodoPago(PaymentMethod(id: 1));
+
+    await notifier.submit(
+      idPuntoVenta: 1,
+      idEstacionVenta: 1,
+      codigoMoneda: 'PEN',
+      igvRate: _igv,
+      monedas: [Currency(codigoMoneda: 'PEN', tipoCambio: 1), Currency(codigoMoneda: 'USD', tipoCambio: 3.75)],
+    );
+
+    final item = repo.guardada!.items!.single;
+    expect(item.precioCompra, 37.5);
+    expect(item.producto!.moneda, 'USD');
+    expect(item.producto!.precioCompra, closeTo(10, 1e-9));
+    expect(item.producto!.monedaReferencial, 'PEN');
+    expect(item.producto!.precioCompraReferencial, 37.5);
+  });
+
+  test('sin tipo de cambio de la moneda del producto no se registra la compra', () async {
+    final repo = _Repo();
+    final notifier = PurchaseFormNotifier(repo);
+    notifier.addProduct(Product(id: 3, nombre: 'USD', tipoAfectacion: '10', moneda: 'USD', precioCompra: 1));
+    notifier.setPrecio(0, 37.5);
+    notifier.setMetodoPago(PaymentMethod(id: 1));
+
+    await expectLater(
+      notifier.submit(idPuntoVenta: 1, idEstacionVenta: 1, codigoMoneda: 'PEN', igvRate: _igv),
+      throwsA(isA<Exception>()),
+    );
+    expect(repo.guardada, isNull);
+    expect(notifier.state.submitting, isFalse);
   });
 }

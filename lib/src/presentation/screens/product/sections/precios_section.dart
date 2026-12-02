@@ -74,6 +74,29 @@ class ProductPreciosSection extends HookConsumerWidget {
                     ),
                   ],
                 ),
+                if (precioVentaSinIgv(ref))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.orange.shade200),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            size: 18, color: Colors.orange),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Los precios de venta de este producto están registrados sin IGV: al vender se les suma el IGV.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 ...preciosVenta.asMap().entries.map((entry) {
                   final index = entry.key;
@@ -95,6 +118,13 @@ class ProductPreciosSection extends HookConsumerWidget {
         ),
       );
   }
+}
+
+/// Como la web: gravado antiguo con los precios guardados sin IGV en una empresa que vende con IGV incluido.
+bool precioVentaSinIgv(WidgetRef ref) {
+  final form = ref.watch(productFormProvider);
+  final incluido = ref.watch(sesionProvider).config?.preciosIncluidoIgv == true;
+  return incluido && form.tipoAfectacion == '10' && !form.igv;
 }
 
 class PriceEditBottomSheet extends HookConsumerWidget {
@@ -152,6 +182,17 @@ class PriceEditBottomSheet extends HookConsumerWidget {
       });
       return null;
     }, [precioVenta.unidadesMayoreo]);
+
+    final neto = ref
+        .read(productFormProvider.notifier)
+        .precioNetoDeVenta(precioVenta.precio ?? 0.0);
+    final netoController = useTextEditingController();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        netoController.text = formatDouble(neto);
+      });
+      return null;
+    }, [neto]);
 
     final bool isReadOnly = precioVenta.tipoPrecio != "ESPECIAL";
     // Unidades mayoreo solo aplica al tipo MAYOREO (no a ESPECIAL ni por defecto).
@@ -249,6 +290,7 @@ class PriceEditBottomSheet extends HookConsumerWidget {
                     child: TextFieldSection(
                       label: "Precio Venta Neto",
                       hint: "",
+                      controller: netoController,
                       isReadOnly: true,
                       inputType: TextInputType.number,
                     ),
