@@ -17,6 +17,12 @@ class Inventory {
   final List<InventoryRecord>? registros;
   final List<BatchProduct>? lotes;
   final Company? empresa;
+  /// Costo unitario en la moneda del producto (valoración del backend).
+  final double? costoPromedioUnitario;
+  /// ACREDITADO (según compras), ESTIMADO o PENDIENTE (sin costo).
+  final String? estadoCostoStock;
+  /// Motivo si la referencia de costo está fuera de escala (ver CostoPorRevisar).
+  final String? motivoRevisionCosto;
 
   Inventory({
     this.id,
@@ -29,7 +35,15 @@ class Inventory {
     this.registros,
     this.lotes,
     this.empresa,
+    this.costoPromedioUnitario,
+    this.estadoCostoStock,
+    this.motivoRevisionCosto,
   });
+
+  /// Como la web: costo pendiente o sin costo unitario aunque el backend lo valore.
+  bool get costoIncompleto =>
+      estadoCostoStock == 'PENDIENTE' ||
+      (estadoCostoStock != null && costoPromedioUnitario == null);
 
   factory Inventory.fromJson(Map<String, dynamic> json) {
     return Inventory(
@@ -60,6 +74,11 @@ class Inventory {
           : [],
       empresa:
           json['empresa'] != null ? Company.fromJson(json['empresa']) : null,
+      costoPromedioUnitario: json['costoPromedioUnitario'] is num
+          ? (json['costoPromedioUnitario'] as num).toDouble()
+          : null,
+      estadoCostoStock: json['estadoCostoStock'] as String?,
+      motivoRevisionCosto: json['motivoRevisionCosto'] as String?,
     );
   }
 

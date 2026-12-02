@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:teki_app/src/data/models/teki_model/inventory.dart';
+import 'package:teki_app/src/data/models/teki_model/valor_inventario.dart';
 import 'package:teki_app/src/data/repositories/inventory_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/inventory_repository.dart';
 import 'package:teki_app/src/utils/query_params_builders.dart';
@@ -35,8 +36,11 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
     int idPuntoVenta, {
     String? search,
     InventoryStockFilter? stockFilter,
+    SituacionCostoInventario? situacionCosto,
+    bool limpiarSituacion = false,
   }) async {
     final requestVersion = ++_requestVersion;
+    final mismaOficina = state.idPuntoVenta == idPuntoVenta;
     state = InventoryState(
       items: [],
       isLoading: true,
@@ -46,8 +50,10 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
       sortField: state.sortField,
       sortOrder: state.sortOrder,
       filterGlobal: search?.isNotEmpty == true ? search : null,
-      stockFilter: stockFilter ?? (state.idPuntoVenta == idPuntoVenta
-          ? state.stockFilter : InventoryStockFilter.todos),
+      stockFilter: stockFilter ?? (mismaOficina ? state.stockFilter : InventoryStockFilter.todos),
+      situacionCosto: limpiarSituacion
+          ? null
+          : situacionCosto ?? (mismaOficina ? state.situacionCosto : null),
       idPuntoVenta: idPuntoVenta,
       errorMessage: null,
     );
@@ -110,8 +116,26 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
 
   Future<void> setStockFilter(InventoryStockFilter filter) async {
     final officeId = state.idPuntoVenta;
-    if (officeId == null || filter == state.stockFilter) return;
-    await loadInventory(officeId, search: state.filterGlobal, stockFilter: filter);
+    if (officeId == null) return;
+    if (filter == state.stockFilter && state.situacionCosto == null) return;
+    // Como la web: el filtro de stock y la situación de costo no se combinan.
+    await loadInventory(officeId,
+        search: state.filterGlobal, stockFilter: filter, limpiarSituacion: true);
+  }
+
+  /// Filtra por situación de costo (o la quita con null). Tocar la activa la quita.
+  Future<void> setSituacionCosto(SituacionCostoInventario? situacion) async {
+    final officeId = state.idPuntoVenta;
+    if (officeId == null) return;
+    final nueva = situacion == state.situacionCosto ? null : situacion;
+    if (nueva == null && state.situacionCosto == null) return;
+    await loadInventory(
+      officeId,
+      search: state.filterGlobal,
+      stockFilter: nueva != null ? InventoryStockFilter.todos : null,
+      situacionCosto: nueva,
+      limpiarSituacion: nueva == null,
+    );
   }
 }
 
@@ -127,6 +151,7 @@ class InventoryState {
   final int? idPuntoVenta;
   final String? errorMessage;
   final InventoryStockFilter stockFilter;
+  final SituacionCostoInventario? situacionCosto;
   final int totalElements;
 
   InventoryState({
@@ -141,6 +166,7 @@ class InventoryState {
     required this.idPuntoVenta,
     required this.errorMessage,
     this.stockFilter = InventoryStockFilter.todos,
+    this.situacionCosto,
     this.totalElements = 0,
   });
 
@@ -171,6 +197,7 @@ class InventoryState {
         idPuntoVenta: idPuntoVenta ?? this.idPuntoVenta,
         errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
         stockFilter: stockFilter ?? this.stockFilter,
+        situacionCosto: situacionCosto,
         totalElements: totalElements ?? this.totalElements,
       );
 }

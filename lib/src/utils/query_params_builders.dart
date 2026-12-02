@@ -286,6 +286,10 @@ Map<String, dynamic> buildInventoryQueryParams(dynamic state) {
       break;
   }
 
+  try {
+    safeAdd('situacionCosto', state.situacionCosto?.api);
+  } catch (_) {}
+
   return params;
 }
 

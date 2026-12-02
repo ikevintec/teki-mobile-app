@@ -5,18 +5,22 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/data/models/teki_model/inventory.dart';
+import 'package:teki_app/src/data/models/teki_model/valor_inventario.dart';
 import 'package:teki_app/src/presentation/screens/inventory/widgets/inventory_movements_sheet.dart';
+import 'package:teki_app/src/presentation/screens/inventory/widgets/inventory_valor_card.dart';
 import 'package:teki_app/src/providers/inventory/inventory_provider.dart';
 import 'package:teki_app/src/routes/app_routes.dart';
 import 'package:teki_app/src/utils/constants.dart';
 import 'package:teki_app/src/utils/formats.dart';
 
 /// Estado de stock de un ítem para el semáforo de la lista.
-enum _EstadoStock { normal, bajo, agotado }
+/// `faltante`: stock negativo (se vendió más de lo registrado).
+enum _EstadoStock { normal, bajo, agotado, faltante }
 
 _EstadoStock _estadoDe(Inventory inv) {
   final stock = inv.stock ?? 0;
-  if (stock <= 0) return _EstadoStock.agotado;
+  if (stock < 0) return _EstadoStock.faltante;
+  if (stock == 0) return _EstadoStock.agotado;
   final minimo = inv.producto?.inventarioMinimo;
   if (minimo != null && minimo > 0 && stock <= minimo) {
     return _EstadoStock.bajo;
@@ -99,6 +103,8 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
     final estado = _estadoDe(item);
     final stock = formatCantidad(item.stock ?? 0);
     final unidad = _unidadDe(item);
+    final verCosto = item.estadoCostoStock != null &&
+        ref.read(sesionProvider).hasPermission('PRODUCTOS_MOSTRAR_PRECIO_COMPRA');
 
     showModalBottomSheet(
       context: context,
@@ -138,6 +144,8 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
                   const SizedBox(height: 2),
                   Text(
                     switch (estado) {
+                      _EstadoStock.faltante =>
+                        'faltan ${formatCantidad(-(item.stock ?? 0))} $unidad',
                       _EstadoStock.agotado => '$stock $unidad · agotado',
                       _EstadoStock.bajo =>
                         '$stock $unidad · stock bajo (mín. ${formatCantidad(item.producto!.inventarioMinimo!)})',
@@ -146,12 +154,16 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
                     style: GoogleFonts.roboto(
                       fontSize: 12.5,
                       color: switch (estado) {
-                        _EstadoStock.agotado => Colors.red.shade600,
+                        _EstadoStock.agotado || _EstadoStock.faltante => Colors.red.shade600,
                         _EstadoStock.bajo => Colors.orange.shade800,
                         _ => Colors.grey.shade600,
                       },
                     ),
                   ),
+                  if (verCosto) ...[
+                    const SizedBox(height: 6),
+                    _CostoUnitario(inventory: item),
+                  ],
                 ],
               ),
             ),
@@ -226,7 +238,8 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
   Widget _buildFiltros() {
     final state = ref.watch(inventoryProvider);
     Widget chip(String label, InventoryStockFilter valor, Color? color) {
-      final activo = state.stockFilter == valor;
+      // Con una situación de costo activa ningún chip queda marcado.
+      final activo = state.stockFilter == valor && state.situacionCosto == null;
       return Padding(
         padding: const EdgeInsets.only(right: 8),
         child: GestureDetector(
@@ -285,6 +298,7 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
       itemBuilder: (context, index) {
         if (index == 0) {
           return Column(children: [
+            const InventoryValorCard(),
             _buildFiltros(),
             Text('${state.totalElements} resultados', style: const TextStyle(fontSize: 14)),
             if (items.isEmpty) const Padding(
@@ -363,6 +377,12 @@ class _InventoryCard extends StatelessWidget {
 
     final (Color? tintBg, Color? tintBorder, Color stockColor, String? etiqueta) =
         switch (estado) {
+      _EstadoStock.faltante => (
+          const Color(0xFFFFF5F5),
+          Colors.red.shade200,
+          Colors.red.shade600,
+          'FALTAN'
+        ),
       _EstadoStock.agotado => (
           const Color(0xFFFFF5F5),
           Colors.red.shade200,
@@ -517,6 +537,63 @@ class _InventoryCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Costo unitario del ítem y su estado, como la columna de la web.
+class _CostoUnitario extends StatelessWidget {
+  final Inventory inventory;
+
+  const _CostoUnitario({required this.inventory});
+
+  @override
+  Widget build(BuildContext context) {
+    final costo = inventory.costoPromedioUnitario;
+    // Como la web: el costo viene en la moneda del producto.
+    final simbolo = formatExchange(moneda: inventory.producto?.moneda ?? 'PEN');
+    final (String estado, Color color) = inventory.costoIncompleto
+        ? ('Sin costo', Colors.red.shade600)
+        : inventory.estadoCostoStock == 'ESTIMADO'
+            ? ('Estimado', Colors.orange.shade800)
+            : ('Según compras', Colors.green.shade700);
+    final motivo = motivosCostoPorRevisar[inventory.motivoRevisionCosto] ??
+        inventory.motivoRevisionCosto;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Costo unitario: ${costo == null ? '—' : '$simbolo${formatoMonto(costo)}'}',
+              style: GoogleFonts.roboto(fontSize: 12.5, color: Colors.black87),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                estado,
+                style: GoogleFonts.roboto(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (motivo != null && motivo.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            motivo,
+            style: GoogleFonts.roboto(fontSize: 11.5, color: Colors.orange.shade800),
+          ),
+        ],
+      ],
     );
   }
 }
