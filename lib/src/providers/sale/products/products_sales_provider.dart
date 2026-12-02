@@ -311,6 +311,14 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
     calculoTotal();
   }
 
+  /// Deshace [removeProductSale]: vuelve a poner la línea donde estaba.
+  void restoreProductSale(int index, TicketDetail linea) {
+    final lineas = List<TicketDetail>.from(state.productsSales);
+    lineas.insert(index.clamp(0, lineas.length), linea);
+    state = state.copyWith(productsSales: lineas);
+    calculoTotal();
+  }
+
   Future<void> initFromCheck(Check check, {bool excluirIgv = false}) async {
     setLoading(true);
     try {
