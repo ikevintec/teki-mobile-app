@@ -35,6 +35,21 @@ class PurchaseFormItem {
       );
 
   double get importe => cantidad * precioCompra;
+
+  /// Como la web: solo una línea gravada (afectación 10 o vacía) suma o quita IGV.
+  bool get gravado {
+    final afectacion = product.tipoAfectacion;
+    return afectacion == null || afectacion.isEmpty || afectacion == '10';
+  }
+
+  /// Precio final unitario que se registra (con IGV solo si es gravada).
+  double precioFinal(bool incIgv, double igvRate) =>
+      gravado && !incIgv ? precioCompra * (1 + igvRate) : precioCompra;
+
+  /// Precio unitario sin IGV (en una línea no gravada es el mismo precio).
+  double precioNeto(bool incIgv, double igvRate) => gravado
+      ? precioFinal(incIgv, igvRate) / (1 + igvRate)
+      : precioFinal(incIgv, igvRate);
 }
 
 class PurchaseFormState {
@@ -94,16 +109,22 @@ class PurchaseFormState {
         submitting: submitting ?? this.submitting,
       );
 
-  /// Total de la compra (los precios ingresados son finales cuando incIgv).
-  double totalCompra(double igvRate) => incIgv
-      ? items.fold(0.0, (s, it) => s + it.importe)
-      : items.fold(0.0, (s, it) => s + it.importe) * (1 + igvRate);
+  /// Total de la compra: suma por línea; el IGV solo se agrega a las gravadas.
+  double totalCompra(double igvRate) => items.fold(
+      0.0, (s, it) => s + it.cantidad * it.precioFinal(incIgv, igvRate));
 
-  double baseImponible(double igvRate) =>
-      totalCompra(igvRate) / (1 + igvRate);
+  /// Base de las líneas gravadas, sin IGV.
+  double baseImponible(double igvRate) => items
+      .where((it) => it.gravado)
+      .fold(0.0, (s, it) => s + it.cantidad * it.precioNeto(incIgv, igvRate));
+
+  /// Importe de las líneas exoneradas o inafectas (no llevan IGV).
+  double noGravado(double igvRate) => items
+      .where((it) => !it.gravado)
+      .fold(0.0, (s, it) => s + it.cantidad * it.precioFinal(incIgv, igvRate));
 
   double montoIgv(double igvRate) =>
-      totalCompra(igvRate) - baseImponible(igvRate);
+      totalCompra(igvRate) - baseImponible(igvRate) - noGravado(igvRate);
 }
 
 class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
@@ -135,8 +156,16 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
   void setObservacion(String value) =>
       state = state.copyWith(observacion: value);
 
-  bool addProduct(Product product) {
-    if (state.items.any((it) => it.product.id == product.id)) return false;
+  /// Agrega el producto; devuelve el motivo si no se puede agregar.
+  String? addProduct(Product product) {
+    // La app no registra lotes ni series: comprar uno de estos productos subiría
+    // el stock sin sus lotes (la web los exige en la recepción).
+    if (product.validacionLote == true) {
+      return '${product.nombre} usa lotes o series: registra su compra desde la web';
+    }
+    if (state.items.any((it) => it.product.id == product.id)) {
+      return '${product.nombre} ya está agregado';
+    }
     state = state.copyWith(items: [
       ...state.items,
       PurchaseFormItem(
@@ -145,7 +174,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
         precioCompra: product.precioCompra ?? 0,
       ),
     ]);
-    return true;
+    return null;
   }
 
   void setCantidad(int index, double cantidad) {
@@ -181,8 +210,8 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
       // que las cuotas igualen el total de la compra (tolerancia 1 centavo).
       final total = CreditoCuotas.round2(state.totalCompra(igvRate));
       final items = state.items.map((it) {
-        final precioConIgv =
-            state.incIgv ? it.precioCompra : it.precioCompra * (1 + igvRate);
+        final precioConIgv = it.precioFinal(state.incIgv, igvRate);
+        final precioNeto = it.precioNeto(state.incIgv, igvRate);
         return PurchaseDetail(
           producto: Product(
             id: it.product.id,
@@ -190,7 +219,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
             moneda: codigoMoneda,
             factor: it.product.factor ?? 1,
             precioCompra: precioConIgv,
-            precioCompraNeto: precioConIgv / (1 + igvRate),
+            precioCompraNeto: precioNeto,
             precioCompraIncImp: true,
             monedaReferencial: codigoMoneda,
             precioCompraReferencial: precioConIgv,
@@ -203,7 +232,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
           cantidad: it.cantidad,
           factor: it.product.factor ?? 1,
           precioCompra: precioConIgv,
-          precioCompraNeto: precioConIgv / (1 + igvRate),
+          precioCompraNeto: precioNeto,
           importeTotal: it.cantidad * precioConIgv,
           lotes: const [],
         );

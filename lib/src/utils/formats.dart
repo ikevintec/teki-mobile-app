@@ -30,6 +30,14 @@ String formatOrderNumber(int? number) {
   return number.toString().padLeft(8, '0');
 }
 
+/// Cantidad de inventario con hasta 4 decimales, sin ceros a la derecha (10.3115, 2.5, 7).
+String formatCantidad(double value) {
+  final texto = value.toStringAsFixed(4);
+  return texto.contains('.')
+      ? texto.replaceFirst(RegExp(r'\.?0+$'), '')
+      : texto;
+}
+
 String formatDouble(double value) {
   if (value == value.toInt()) {
     return value.toInt().toString(); // 7.0 → 7

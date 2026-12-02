@@ -49,10 +49,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
     final producto = await ProductPickerSheet.show(context,
         titulo: 'Agregar producto a la compra');
     if (producto == null) return;
-    final ok = ref.read(purchaseFormProvider.notifier).addProduct(producto);
-    if (!ok) {
-      warningNotification('${producto.nombre} ya está agregado', fromTop: false);
-    }
+    final error = ref.read(purchaseFormProvider.notifier).addProduct(producto);
+    if (error != null) warningNotification(error, fromTop: false);
   }
 
   Future<void> _escanear() async {
@@ -68,12 +66,9 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       warningNotification('Producto no encontrado: $code', fromTop: false);
       return;
     }
-    final ok =
+    final error =
         ref.read(purchaseFormProvider.notifier).addProduct(results.first);
-    if (!ok) {
-      warningNotification('${results.first.nombre} ya está agregado',
-          fromTop: false);
-    }
+    if (error != null) warningNotification(error, fromTop: false);
   }
 
   Future<void> _pickFecha() async {
@@ -476,6 +471,9 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
             ],
           ),
           _totRow('Base imponible', 'S/ ${_fmt.format(form.baseImponible(igvRate))}'),
+          if (form.noGravado(igvRate) != 0)
+            _totRow('Exonerado / inafecto',
+                'S/ ${_fmt.format(form.noGravado(igvRate))}'),
           _totRow('IGV ${(igvRate * 100).toStringAsFixed(0)}%',
               'S/ ${_fmt.format(form.montoIgv(igvRate))}'),
           const Divider(height: 16),

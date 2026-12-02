@@ -519,7 +519,7 @@ class _AdjustmentItemWidgetState
   void initState() {
     super.initState();
     _nuevoStockController = TextEditingController(
-      text: formatDouble(widget.item.nuevoStock),
+      text: formatCantidad(widget.item.nuevoStock),
     );
   }
 
@@ -531,10 +531,11 @@ class _AdjustmentItemWidgetState
 
   void _stepStock(double delta) {
     final notifier = ref.read(inventoryAdjustmentProvider.notifier);
-    final current =
-        double.tryParse(_nuevoStockController.text) ?? widget.item.nuevoStock;
-    final newVal = (current + delta).clamp(0.0, double.infinity);
-    _nuevoStockController.text = formatDouble(newVal);
+    // Parte del valor guardado (4 decimales), no del texto: el texto redondeado perdía decimales del stock.
+    final current = ref.read(inventoryAdjustmentProvider).items[widget.index].nuevoStock;
+    final sumado = (current + delta).clamp(0.0, double.infinity).toDouble();
+    final newVal = double.parse(sumado.toStringAsFixed(4));
+    _nuevoStockController.text = formatCantidad(newVal);
     notifier.updateNuevoStock(widget.index, newVal);
   }
 

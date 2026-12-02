@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:teki_app/src/data/models/response/purchase_response.dart';
+import 'package:teki_app/src/data/models/teki_model/payment_method.dart';
+import 'package:teki_app/src/data/models/teki_model/product.dart';
+import 'package:teki_app/src/data/models/teki_model/purchase.dart';
+import 'package:teki_app/src/data/models/teki_model/supplier.dart';
+import 'package:teki_app/src/domain/repositories/purchases_repository.dart';
+import 'package:teki_app/src/providers/purchases/purchase_form_provider.dart';
+
+class _Repo implements PurchasesRepository {
+  Purchase? guardada;
+
+  @override
+  Future<Purchase> savePurchase(Purchase purchase) async => guardada = purchase;
+
+  @override
+  Future<PurchaseResponse> getPurchases(Map<String, dynamic> params) => throw UnimplementedError();
+
+  @override
+  Future<void> cancelPurchase(int id, String motivo) => throw UnimplementedError();
+
+  @override
+  Future<List<Supplier>> searchSuppliers(String query) => throw UnimplementedError();
+}
+
+const _igv = 0.18;
+
+Product _producto(int id, String? afectacion, {bool? lotes}) =>
+    Product(id: id, nombre: 'P$id', tipoAfectacion: afectacion, precioCompra: 11.8, validacionLote: lotes);
+
+PurchaseFormItem _linea(String? afectacion, double precio, {double cantidad = 2}) =>
+    PurchaseFormItem(product: _producto(1, afectacion), cantidad: cantidad, precioCompra: precio);
+
+void main() {
+  group('Línea de compra: IGV solo en gravadas', () {
+    test('gravada sin IGV suma el IGV al precio final y el neto es el digitado', () {
+      final linea = _linea('10', 10);
+      expect(linea.precioFinal(false, _igv), closeTo(11.8, 1e-9));
+      expect(linea.precioNeto(false, _igv), closeTo(10, 1e-9));
+    });
+
+    test('gravada con IGV conserva el precio y el neto descuenta el IGV', () {
+      final linea = _linea('10', 11.8);
+      expect(linea.precioFinal(true, _igv), 11.8);
+      expect(linea.precioNeto(true, _igv), closeTo(10, 1e-9));
+    });
+
+    test('afectación vacía o nula se trata como gravada', () {
+      expect(_linea(null, 10).gravado, isTrue);
+      expect(_linea('', 10).gravado, isTrue);
+    });
+
+    test('exonerada o inafecta no suma ni resta IGV, con o sin IGV', () {
+      for (final afectacion in ['20', '30']) {
+        for (final incIgv in [true, false]) {
+          final linea = _linea(afectacion, 10);
+          expect(linea.precioFinal(incIgv, _igv), 10, reason: '$afectacion incIgv=$incIgv');
+          expect(linea.precioNeto(incIgv, _igv), 10, reason: '$afectacion incIgv=$incIgv');
+        }
+      }
+    });
+  });
+
+  group('Totales de la compra', () {
+    test('mezcla gravada y exonerada sin IGV: el IGV solo sale de la gravada', () {
+      final form = PurchaseFormState(
+        fecha: DateTime(2026, 12, 2),
+        incIgv: false,
+        items: [_linea('10', 10), _linea('20', 10)],
+      );
+      expect(form.totalCompra(_igv), closeTo(43.6, 1e-9)); // 2×11.80 + 2×10
+      expect(form.baseImponible(_igv), closeTo(20, 1e-9));
+      expect(form.noGravado(_igv), closeTo(20, 1e-9));
+      expect(form.montoIgv(_igv), closeTo(3.6, 1e-9));
+    });
+
+    test('solo gravadas con IGV: base + IGV = total, sin exonerado', () {
+      final form = PurchaseFormState(fecha: DateTime(2026, 12, 2), items: [_linea('10', 11.8)]);
+      expect(form.totalCompra(_igv), closeTo(23.6, 1e-9));
+      expect(form.baseImponible(_igv), closeTo(20, 1e-9));
+      expect(form.noGravado(_igv), 0);
+      expect(form.montoIgv(_igv), closeTo(3.6, 1e-9));
+    });
+  });
+
+  group('Agregar productos', () {
+    test('un producto con lotes o series no se agrega y explica el motivo', () {
+      final notifier = PurchaseFormNotifier(_Repo());
+      final motivo = notifier.addProduct(_producto(7, '10', lotes: true));
+      expect(motivo, contains('lotes o series'));
+      expect(notifier.state.items, isEmpty);
+    });
+
+    test('un producto sin lotes se agrega una sola vez', () {
+      final notifier = PurchaseFormNotifier(_Repo());
+      expect(notifier.addProduct(_producto(8, '10', lotes: false)), isNull);
+      expect(notifier.addProduct(_producto(8, '10')), contains('ya está agregado'));
+      expect(notifier.state.items, hasLength(1));
+    });
+  });
+
+  test('el payload envía el neto sin IGV solo en la gravada y el total cuadra con las líneas', () async {
+    final repo = _Repo();
+    final notifier = PurchaseFormNotifier(repo);
+    notifier.addProduct(_producto(1, '10'));
+    notifier.addProduct(_producto(2, '20'));
+    notifier.setIncIgv(false);
+    notifier.setPrecio(0, 10);
+    notifier.setPrecio(1, 10);
+    notifier.setMetodoPago(PaymentMethod(id: 1));
+
+    await notifier.submit(idPuntoVenta: 1, idEstacionVenta: 1, codigoMoneda: 'PEN', igvRate: _igv);
+
+    final items = repo.guardada!.items!;
+    expect(items[0].precioCompra, closeTo(11.8, 1e-9));
+    expect(items[0].precioCompraNeto, closeTo(10, 1e-9));
+    expect(items[0].producto!.precioCompraNeto, closeTo(10, 1e-9));
+    expect(items[1].precioCompra, 10);
+    expect(items[1].precioCompraNeto, 10);
+    expect(items[1].producto!.precioCompraNeto, 10);
+    expect(repo.guardada!.movimientoCaja!.pagos!.first.monto, closeTo(21.8, 1e-9));
+  });
+}

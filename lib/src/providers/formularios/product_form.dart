@@ -335,6 +335,21 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         currencies: currencies,
         unidades: unidades,
       ); // Reset image file
+      // Como la web: el precio editable es el neto cuando el precio de compra no incluye impuestos,
+      // y un exonerado o inafecto con precio con impuestos tiene neto = precio de compra.
+      final precioCompraIncImp = product.precioCompraIncImp ?? true;
+      final afectacion = product.tipoAfectacion ?? '';
+      final gravado = afectacion.isEmpty || afectacion == '10';
+      final precioCompra = product.precioCompra ?? 0.0;
+      final precioCompraNeto = !gravado &&
+              precioCompraIncImp &&
+              product.tipoProducto != 'PAQUETE' &&
+              precioCompra != 0
+          ? precioCompra
+          : product.precioCompraNeto ?? 0.0;
+      final precioCompraTemporal = precioCompraIncImp
+          ? precioCompra
+          : product.precioCompraNeto ?? precioCompra;
       state = state.copyWith(
         nombre: product.nombre ?? '',
         codigo: product.codigo ?? '',
@@ -374,16 +389,16 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
               )
             ],
         preciosPorPuntoVenta: product.preciosPorPuntoVenta ?? false,
-        precioCompraNeto: product.precioCompraNeto ?? 0.0,
-        precioCompraIncImp: product.precioCompraIncImp ?? true,
-        precioCompra: product.precioCompra ?? 0.0,
+        precioCompraNeto: precioCompraNeto,
+        precioCompraIncImp: precioCompraIncImp,
+        precioCompra: precioCompra,
         mostrarEnWeb: product.mostrarEnWeb ?? false,
         mostrarEnRestaurante: product.mostrarEnRestaurante ?? false,
         favorito: product.favorito ?? false,
         empresa: product.empresa ?? Company(),
         imagenes: _draftsFromProduct(product.imagenes),
         imagenSeleccionadaSlot: _slotPrincipal(_draftsFromProduct(product.imagenes)),
-        precioCompraTemporal: product.precioCompra ?? 0.0,
+        precioCompraTemporal: precioCompraTemporal,
         product: product,
       );
       //actualizar los precios venta

@@ -53,9 +53,13 @@ class InventoryAdjustmentDetail {
           'lotes': lotes!.map(_serializeLote).toList(),
       };
 
+  static num _cantidadJson(double cantidad) =>
+      cantidad % 1 == 0 ? cantidad.toInt() : cantidad;
+
   static Map<String, dynamic> _serializeLote(BatchProduct l) => {
         if (l.id != null) 'id': l.id,
-        'cantidad': (l.cantidad ?? 1).toInt(),
+        // Con decimales, como la cantidad del ítem: truncarla descuadraba el lote.
+        'cantidad': _cantidadJson(l.cantidad ?? 1),
         if (l.tipoLote != null) 'tipoLote': l.tipoLote,
         if (l.serie != null) 'serie': l.serie,
         'talla': l.talla,
