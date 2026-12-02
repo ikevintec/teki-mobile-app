@@ -609,7 +609,7 @@ class _AdjustmentItemWidgetState
                                 fontSize: 11, color: Colors.black45),
                           ),
                           Text(
-                            formatDouble(widget.item.stockActual),
+                            formatCantidad(widget.item.stockActual),
                             style: GoogleFonts.roboto(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -661,7 +661,7 @@ class _AdjustmentItemWidgetState
                                       ),
                                       const SizedBox(width: 3),
                                       Text(
-                                        '${delta > 0 ? '+' : ''}${formatDouble(delta)}',
+                                        '${delta > 0 ? '+' : ''}${formatCantidad(delta)}',
                                         style: GoogleFonts.roboto(
                                           fontSize: 13,
                                           fontWeight: FontWeight.bold,

@@ -91,7 +91,10 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
     // La estación es obligatoria: el backend la usa para hallar la caja
     // activa del movimiento de la compra.
     final idEstacionVenta = sesion.saleStation?.id;
-    final igvRate = sesion.config?.igv ?? 0.18;
+    // Como la web: la compra usa la tasa general (18 %), no la reducida de la
+    // empresa (restaurantes 10.5 %), que solo aplica a sus ventas.
+    final igvRate =
+        sesion.config?.igvPorDefecto ?? sesion.config?.igv ?? 0.18;
 
     if (idEstacionVenta == null) {
       warningNotification(
@@ -156,7 +159,10 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
   Widget build(BuildContext context) {
     final form = ref.watch(purchaseFormProvider);
     final sesion = ref.watch(sesionProvider);
-    final igvRate = sesion.config?.igv ?? 0.18;
+    // Como la web: la compra usa la tasa general (18 %), no la reducida de la
+    // empresa (restaurantes 10.5 %), que solo aplica a sus ventas.
+    final igvRate =
+        sesion.config?.igvPorDefecto ?? sesion.config?.igv ?? 0.18;
     // Métodos de pago de EGRESO (la compra saca dinero de caja).
     final metodos = (sesion.config?.formasPago ?? [])
         .where((m) => m.tipoMovimiento == null || m.tipoMovimiento == 'EGRESO')

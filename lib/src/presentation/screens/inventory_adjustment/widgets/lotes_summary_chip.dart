@@ -5,6 +5,7 @@ import 'package:teki_app/src/presentation/screens/inventory_adjustment/widgets/b
 import 'package:teki_app/src/presentation/screens/inventory_adjustment/widgets/serie_lotes_section.dart';
 import 'package:teki_app/src/providers/inventory_adjustment/inventory_adjustment_provider.dart';
 import 'package:teki_app/src/utils/constants.dart';
+import 'package:teki_app/src/utils/formats.dart';
 
 /// Chip resumen que se muestra en la pantalla principal.
 /// Al tocarlo abre el bottom sheet de gestión de lotes/series.
@@ -189,8 +190,7 @@ class LotesSummaryChip extends ConsumerWidget {
     );
   }
 
-  String _fmt(double v) =>
-      v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+  String _fmt(double v) => formatCantidad(v);
 }
 
 // ---------------------------------------------------------------------------
@@ -347,6 +347,5 @@ class _LotesSheetContent extends ConsumerWidget {
     );
   }
 
-  String _fmt(double v) =>
-      v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+  String _fmt(double v) => formatCantidad(v);
 }

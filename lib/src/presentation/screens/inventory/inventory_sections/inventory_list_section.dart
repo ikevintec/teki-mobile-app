@@ -97,7 +97,7 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
     final puedeAjustar = item.producto != null &&
         ref.read(sesionProvider).hasPermission('INVENTARIO_AJUSTAR');
     final estado = _estadoDe(item);
-    final stock = formatDouble(item.stock ?? 0);
+    final stock = formatCantidad(item.stock ?? 0);
     final unidad = _unidadDe(item);
 
     showModalBottomSheet(
@@ -140,7 +140,7 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
                     switch (estado) {
                       _EstadoStock.agotado => '$stock $unidad · agotado',
                       _EstadoStock.bajo =>
-                        '$stock $unidad · stock bajo (mín. ${formatDouble(item.producto!.inventarioMinimo!)})',
+                        '$stock $unidad · stock bajo (mín. ${formatCantidad(item.producto!.inventarioMinimo!)})',
                       _ => '$stock $unidad disponibles',
                     },
                     style: GoogleFonts.roboto(
@@ -382,7 +382,7 @@ class _InventoryCard extends StatelessWidget {
       if (codigo != null && codigo.isNotEmpty) codigo,
       if (estado == _EstadoStock.bajo &&
           inventory.producto?.inventarioMinimo != null)
-        'mín. ${formatDouble(inventory.producto!.inventarioMinimo!)}',
+        'mín. ${formatCantidad(inventory.producto!.inventarioMinimo!)}',
       if (fecha != null) 'act. $fecha',
     ].join(' · ');
 
@@ -480,7 +480,7 @@ class _InventoryCard extends StatelessWidget {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        formatDouble(stock),
+                        formatCantidad(stock),
                         style: GoogleFonts.roboto(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,

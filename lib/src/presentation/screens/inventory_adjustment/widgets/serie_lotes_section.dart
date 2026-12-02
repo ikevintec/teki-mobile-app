@@ -238,7 +238,7 @@ class _LoteEditableRowState extends ConsumerState<_LoteEditableRow> {
     super.initState();
     _nombreController = TextEditingController(text: widget.lote.nombre);
     _cantidadController = TextEditingController(
-      text: widget.lote.cantidad > 0 ? formatDouble(widget.lote.cantidad) : '',
+      text: widget.lote.cantidad > 0 ? formatCantidad(widget.lote.cantidad) : '',
     );
   }
 

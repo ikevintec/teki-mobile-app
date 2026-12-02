@@ -74,7 +74,9 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
           precioCompraNeto: 0.0,
           precioCompraNetoPorPieza: 0.0,
           precioCompraPorPieza: 0.0,
-          precioCompraIncImp: false,
+          // Como la web: lo digitado ya incluye impuestos (en No, un gravado
+          // nuevo guardaba el precio digitado ×1.18).
+          precioCompraIncImp: true,
           precioCompra: 0.0,
           precioCompraTemporal: 0.0,
           mostrarEnWeb: false,

@@ -161,18 +161,20 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
     // La app no registra lotes ni series: comprar uno de estos productos subiría
     // el stock sin sus lotes (la web los exige en la recepción).
     if (product.validacionLote == true) {
-      return '${product.nombre} usa lotes o series: registra su compra desde la web';
+      return 'Usa lotes o series: cómpralo desde la web';
     }
     if (state.items.any((it) => it.product.id == product.id)) {
       return '${product.nombre} ya está agregado';
     }
+    final item = PurchaseFormItem(product: product);
+    // Precarga el último precio de compra con el sentido del switch: «sin IGV»
+    // en una gravada toma el neto (como la web); si no, el precio con IGV.
+    final precioCompra = !state.incIgv && item.gravado
+        ? product.precioCompraNeto ?? product.precioCompra ?? 0
+        : product.precioCompra ?? 0;
     state = state.copyWith(items: [
       ...state.items,
-      PurchaseFormItem(
-        product: product,
-        // Precarga el último precio de compra del producto.
-        precioCompra: product.precioCompra ?? 0,
-      ),
+      item.copyWith(precioCompra: precioCompra),
     ]);
     return null;
   }

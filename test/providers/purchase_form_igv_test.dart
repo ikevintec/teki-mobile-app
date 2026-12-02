@@ -97,6 +97,29 @@ void main() {
       expect(notifier.addProduct(_producto(8, '10')), contains('ya está agregado'));
       expect(notifier.state.items, hasLength(1));
     });
+
+    Product conNeto(int id, String afectacion) => Product(
+        id: id, nombre: 'P$id', tipoAfectacion: afectacion, precioCompra: 11.8, precioCompraNeto: 10);
+
+    test('con «Precios incluyen IGV» precarga el precio de compra con IGV', () {
+      final notifier = PurchaseFormNotifier(_Repo());
+      notifier.addProduct(conNeto(1, '10'));
+      expect(notifier.state.items.single.precioCompra, 11.8);
+    });
+
+    test('sin IGV una gravada precarga el neto y no vuelve a sumar el IGV', () {
+      final notifier = PurchaseFormNotifier(_Repo())..setIncIgv(false);
+      notifier.addProduct(conNeto(1, '10'));
+      final linea = notifier.state.items.single;
+      expect(linea.precioCompra, 10);
+      expect(linea.precioFinal(false, _igv), closeTo(11.8, 1e-9));
+    });
+
+    test('sin IGV una exonerada precarga su precio de compra', () {
+      final notifier = PurchaseFormNotifier(_Repo())..setIncIgv(false);
+      notifier.addProduct(Product(id: 2, nombre: 'E', tipoAfectacion: '20', precioCompra: 10, precioCompraNeto: 10));
+      expect(notifier.state.items.single.precioCompra, 10);
+    });
   });
 
   test('el payload envía el neto sin IGV solo en la gravada y el total cuadra con las líneas', () async {
