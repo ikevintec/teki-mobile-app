@@ -367,6 +367,7 @@ id: json['id'],
       identical(param, _noValue) ? current : param as double?;
 
   TicketDetail copyWith({
+    bool reemplazarAtribucionPrecio = false,
     int? tipoPrecioInicialId,
     int? tipoComercialId,
     String? tipoComercialNombre,
@@ -448,12 +449,12 @@ id: json['id'],
   }) {
     return TicketDetail(
             tipoPrecioInicialId:tipoPrecioInicialId ?? this.tipoPrecioInicialId,
-      tipoComercialId: tipoComercialId ?? this.tipoComercialId,
-      tipoComercialNombre: tipoComercialNombre ?? this.tipoComercialNombre,
-      tipoComercialCategoria: tipoComercialCategoria ?? this.tipoComercialCategoria,
-      productoPrecioId: productoPrecioId ?? this.productoPrecioId,
-      precioReferencia: precioReferencia ?? this.precioReferencia,
-      origenPrecio: origenPrecio ?? this.origenPrecio,
+      tipoComercialId: reemplazarAtribucionPrecio ? tipoComercialId : tipoComercialId ?? this.tipoComercialId,
+      tipoComercialNombre: reemplazarAtribucionPrecio ? tipoComercialNombre : tipoComercialNombre ?? this.tipoComercialNombre,
+      tipoComercialCategoria: reemplazarAtribucionPrecio ? tipoComercialCategoria : tipoComercialCategoria ?? this.tipoComercialCategoria,
+      productoPrecioId: reemplazarAtribucionPrecio ? productoPrecioId : productoPrecioId ?? this.productoPrecioId,
+      precioReferencia: reemplazarAtribucionPrecio ? precioReferencia : precioReferencia ?? this.precioReferencia,
+      origenPrecio: reemplazarAtribucionPrecio ? origenPrecio : origenPrecio ?? this.origenPrecio,
       proveedorId: proveedorId ?? this.proveedorId,
       detalleOrigenId: detalleOrigenId ?? this.detalleOrigenId,
       promocionId: promocionId ?? this.promocionId,

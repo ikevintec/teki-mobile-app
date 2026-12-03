@@ -256,13 +256,16 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   }
 
   TicketDetail _withAutomaticPrice(TicketDetail line) {
-    final price = getAutomaticPrice(
-      line.producto!,
-      sesionParaLinea(line,_sesionComercial),
-      line.cantidad ?? 1,
-      conCanje: line.devolvioEnvase == true || line.prestamoEnvase == true,
-    );
-    final sesion = _sesionComercial;
+    final producto = line.producto!;
+    final sesion = sesionParaLinea(line, _sesionComercial);
+    final cantidad = line.cantidad ?? 1;
+    final conCanje = line.devolvioEnvase == true || line.prestamoEnvase == true;
+    final price = getAutomaticPrice(producto, sesion, cantidad, conCanje: conCanje);
+    final comercial = sesion.comercial;
+    final atribuirContenido = comercial?.activo == true && productoConEnvase(producto, sesion);
+    final contenido = atribuirContenido && conCanje ? tarifaContenidoEnvase(producto, sesion, cantidad) : null;
+    final precioAplicado = contenido ?? comercial?.elegir(producto, sesion.office?.id, cantidad);
+    final tipo = comercial?.tipo(precioAplicado?.tipoComercialId);
     final tipoIgv = catalogo07.firstWhere(
       (tipo) => tipo['codigo'] == line.codigoTipoAfectacionIgv,
     );
@@ -279,7 +282,16 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     );
     // Solo cambia el precio de esta línea. Sus costos ya están en la moneda
     // de venta; reconvertirlos alteraría también la utilidad de otras líneas.
-    return line.copyWith(
+    final linea = atribuirContenido ? line.copyWith(
+      reemplazarAtribucionPrecio: true,
+      tipoComercialId: precioAplicado?.tipoComercialId,
+      tipoComercialNombre: tipo?['nombre'] as String?,
+      tipoComercialCategoria: tipo?['categoria'] as String?,
+      productoPrecioId: precioAplicado?.id,
+      precioReferencia: precioAplicado?.precio,
+      origenPrecio: 'AUTOMATICO',
+    ) : line;
+    return linea.copyWith(
       precioVentaUnitario: precioConvertido,
       valorUnitario: precioConvertido / factorIgv,
       montoOriginal: state.incIgv ? price : price / factorIgv,
@@ -392,7 +404,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   void setPrecioProductSale(int index, double precio) {
     final existingTicketDetail = state.productsSales[index];
     if(existingTicketDetail.esBonificacion == true)return;
-    final line = existingTicketDetail.copyWith(origenPrecio:existingTicketDetail.tipoComercialId != null?'MANUAL':existingTicketDetail.origenPrecio);
+    final line = existingTicketDetail.copyWith(origenPrecio: _sesionComercial.comercial?.activo == true ? 'MANUAL' : existingTicketDetail.origenPrecio);
     final updatedTicketDetail = state.incIgv
         ? line.copyWith(
             precioVentaUnitario: precio,
@@ -471,6 +483,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
             0.0;
         final precioManual = existingTicketDetail.precioManual ||
             (precio - precioActual).abs() > 0.000001;
+        final origenPrecio = precioManual && sesion.comercial?.activo == true
+            ? 'MANUAL'
+            : existingTicketDetail.origenPrecio;
         updatedTicketDetail = state.incIgv
             ? existingTicketDetail.copyWith(
                 precioVentaUnitario: precio,
@@ -479,7 +494,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
                 descripcion: description,
                 cantidad: quantity,
                 precioManual: precioManual,
-                origenPrecio:precioManual && existingTicketDetail.tipoComercialId!=null ? 'MANUAL' : existingTicketDetail.origenPrecio,
+                origenPrecio: origenPrecio,
               )
             : existingTicketDetail.copyWith(
                 valorUnitario: precio,
@@ -488,7 +503,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
                 descripcion: description,
                 cantidad: quantity,
                 precioManual: precioManual,
-                origenPrecio:precioManual && existingTicketDetail.tipoComercialId!=null ? 'MANUAL' : existingTicketDetail.origenPrecio,
+                origenPrecio: origenPrecio,
               );
       }
 

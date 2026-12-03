@@ -33,7 +33,10 @@ TicketDetail getTicketDetail({
     conCanje: devolvioEnvase,
   );
   final comercial = sesion.comercial;
-  final precioAplicado = precioManual==null?comercial?.elegir(product,sesion.office?.id,quantity ?? 1):null;
+  final contenido = devolvioEnvase && comercial?.activo == true
+      ? tarifaContenidoEnvase(product, sesion, quantity ?? 1) : null;
+  final precioAplicado = precioManual == null
+      ? contenido ?? comercial?.elegir(product, sesion.office?.id, quantity ?? 1) : null;
   final tipo = comercial?.tipo(precioManual==null?precioAplicado?.tipoComercialId:comercial.cabecera);
   return TicketDetail(uuid: const Uuid().v4(),
     tipoPrecioInicialId: comercial?.cabecera,
@@ -322,46 +325,38 @@ double getAutomaticPrice(
   if (!productoConEnvase(product, sesion)) {
     return getPriceProduct(product, office, ops);
   }
-  final precios = product.preciosVenta ?? const <ProductPrice>[];
-  if (conCanje) {
-    final porPuntoVenta = product.preciosPorPuntoVenta ?? false;
-    final canje = precios
-        .where(
-          (p) =>
-              p.paraCanje == true &&
-              p.precio != null &&
-              (porPuntoVenta
-                  ? p.puntoVenta?.id == office.id
-                  : p.puntoVenta == null) &&
-              (p.tipoPrecio != 'MAYOREO' || (p.unidadesMayoreo ?? 0) <= qty),
-        )
-        .toList();
-    final mayoreo = canje.where((p) => p.tipoPrecio == 'MAYOREO').toList()
-      ..sort(
-        (a, b) => (b.unidadesMayoreo ?? 0).compareTo(a.unidadesMayoreo ?? 0),
-      );
-    final elegido = mayoreo.isNotEmpty
-        ? mayoreo.first
-        : canje.isNotEmpty
-        ? canje.first
-        : null;
-    if (elegido != null) {
-      return getPriceProduct(
-        product.copyWith(
-          preciosVenta: [elegido.copyWith(tipoPrecio: 'POR_DEFECTO')],
-        ),
-        office,
-        ops,
-      );
-    }
+  final contenido = conCanje ? tarifaContenidoEnvase(product, sesion, qty) : null;
+  if (contenido != null) {
+    return getPriceProduct(
+      product.copyWith(preciosPorPuntoVenta: false, preciosVenta: [
+        ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: contenido.precio),
+      ]),
+      office,
+      {...ops, 'comercial': null},
+    );
   }
   return getPriceProduct(
     product.copyWith(
-      preciosVenta: precios.where((p) => p.paraCanje != true).toList(),
+      preciosVenta: (product.preciosVenta ?? []).where((p) => p.paraCanje != true).toList(),
     ),
     office,
     ops,
   );
+}
+
+/// Tarifa de contenido aplicable en la sede y a esta cantidad.
+ProductPrice? tarifaContenidoEnvase(Product product, SesionState sesion, double cantidad) {
+  if (!productoConEnvase(product, sesion)) return null;
+  final porSede = product.preciosPorPuntoVenta == true;
+  final elegibles = (product.preciosVenta ?? []).where((p) =>
+    p.paraCanje == true && p.precio != null && p.estado != false && p.eliminado != true &&
+    (sesion.comercial?.activo != true || p.canalVentaId == null) &&
+    (porSede ? p.puntoVenta?.id == sesion.office?.id : p.puntoVenta == null) &&
+    (p.tipoPrecio != 'MAYOREO' || (p.unidadesMayoreo ?? double.infinity) <= cantidad)
+  ).toList();
+  final mayoreo = elegibles.where((p) => p.tipoPrecio == 'MAYOREO').toList()
+    ..sort((a, b) => b.unidadesMayoreo!.compareTo(a.unidadesMayoreo!));
+  return mayoreo.firstOrNull ?? elegibles.firstOrNull;
 }
 
 SesionState sesionParaLinea(TicketDetail linea,SesionState sesion) {
