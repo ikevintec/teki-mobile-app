@@ -1,4 +1,5 @@
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
+import 'package:teki_app/src/utils/price.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:teki_app/src/data/models/general/exchange.dart';
@@ -611,7 +612,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
 
     double price = rawPrecio;
 
-    if (product.igv != true) {
+    if (sumaIgvEnVenta(product)) {
       price *= (1 + igv);
     }
 
@@ -648,8 +649,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final sesion = _sesionComercial;
     final tipo = sesion.comercial?.tipo(precio.tipoComercialId);
     final igv = sesion.config?.igv ?? 0;
-    // Como price.dart y la web (!product.igv): igv nulo también suma IGV.
-    final sumaIgv = actual.producto != null && actual.producto!.igv != true;
+    // Como price.dart y la web: igv nulo también suma IGV, solo en un gravado.
+    final sumaIgv = actual.producto != null && sumaIgvEnVenta(actual.producto!);
     final unitario = (precio.precio ?? 0) * (sumaIgv ? 1 + igv : 1);
     final lineas = [...state.productsSales];
     lineas[index] = actual.copyWith(precioVentaUnitario:unitario,

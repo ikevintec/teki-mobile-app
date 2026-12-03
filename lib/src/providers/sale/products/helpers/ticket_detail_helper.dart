@@ -185,7 +185,7 @@ ProductsSaleState setPriceExchange({
   if (state.incIgv) {
     return setPrice(state, index, precioVentaUnitario, true, false);
   } else {
-    if (product != null && product.igv != true) {
+    if (product != null && sumaIgvEnVenta(product)) {
       return setPrice(
         state,
         index,
