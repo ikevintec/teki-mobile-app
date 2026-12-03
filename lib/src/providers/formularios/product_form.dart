@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:teki_app/src/utils/price.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
@@ -403,7 +404,8 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         unidadAlternativa: product.unidadAlternativa ?? state.unidades[0],
         moneda: product.moneda ?? 'PEN',
         factor: factor,
-        igv: product.igv ?? true,
+        // NULL heredado se interpreta como false, como la venta; el PUT omite el flag.
+        igv: product.igv ?? false,
         tipoAfectacion: (product.tipoAfectacion ?? '').isEmpty ? '10' : product.tipoAfectacion!,
         validacionLote: product.validacionLote ?? false,
         tipoLote: product.tipoLote ?? 'Lote',
@@ -521,6 +523,18 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         ],
       );
     }
+  }
+
+  double precioVentaPropuesto(double precio) {
+    final sesion = ref.read(sesionProvider);
+    final producto = state.product.id == null
+        ? Product(igv: true, tipoAfectacion: state.tipoAfectacion,
+            envaseRetornable: state.envaseRetornable, productoEnvase: state.productoEnvase)
+        : state.product.copyWith(tipoAfectacion: state.tipoAfectacion,
+            envaseRetornable: state.envaseRetornable, productoEnvase: state.productoEnvase);
+    return precioCobroCatalogo(producto, precio, igv: sesion.config?.igv ?? 0.18,
+        incluyeIgv: sesion.config?.preciosIncluidoIgv == true,
+        retornoEnvase: sesion.config?.permitirRetornoEnvase == true, office: sesion.office);
   }
 
   /// Como la web: un gravado cuyo precio incluye IGV guarda el neto sin IGV; los demás, el mismo precio.

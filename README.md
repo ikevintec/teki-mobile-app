@@ -78,3 +78,11 @@ flutter build ios        # Build iOS (ver TESTFLIGHT_GUIDE.md)
 - [MEJORAS.md](MEJORAS.md) — backlog priorizado de deuda técnica y mejoras
 - [TESTFLIGHT_GUIDE.md](TESTFLIGHT_GUIDE.md) — publicación en TestFlight
 - [README_SOCKET.md](README_SOCKET.md) — detalle de la integración Socket.IO
+
+### Compatibilidad de precios anteriores (03/12/2026, PR22)
+
+No ejecutar conversiones masivas del catálogo para este pase. `conviertePrecioRegistrado` conserva el importe monetario anterior para flagfalse/NULL, independiente de la afectación fiscal. La línea calcula su impuesto por afectación efectiva (sede/producto/selección). Ejemplo con precios incluidos: catálogo15/flagfalse/exonerado propone17.70 con IGV0; con flagtrue propone15. Los nuevos productos usan true y la actualización móvil continúa omitiendo igv para conservar el persistido.
+
+La ficha muestra el importe propuesto cuando difiere del registrado, para sede actual sin recargos/descuentos. No cambia el catálogo por abrirlo. Se mantienen los contratos fiscales propios de compras, los precios pactados y la edición manual existentes. El cambio de cantidad tradicional conserva su selección automática previa; este ajuste no redefine ese comportamiento.
+
+Pruebas de regresión: `test/providers/precios_compatibilidad_test.dart` (cálculo real, moneda y sede), `test/providers/product_form_precio_compra_test.dart` (ficha y widgets390/768), y suite Flutter completa. Evidencia local: `Teki/output/compat-precios-sin-migrar-2026-12-03/`. No acredita versión móvil instalada, publicación en tiendas ni despliegue.

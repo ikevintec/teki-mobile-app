@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:teki_app/src/presentation/screens/product/sections/precios_section.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/response/login.dart';
 import 'package:teki_app/src/data/models/teki_model/config.dart';
@@ -34,7 +36,7 @@ class _Images implements ImageRepository {
 
 class _Session extends SesionNotifier {
   _Session({double? igv = 0.18}) : super(saleStationRepository: _Stations()) {
-    state = SesionState(login: LoginResponse(user: User(id: 1)), config: ConfigCompany(igv: igv));
+    state = SesionState(login: LoginResponse(user: User(id: 1)), config: ConfigCompany(igv: igv, preciosIncluidoIgv: true));
   }
 }
 
@@ -56,6 +58,34 @@ void main() {
   });
 
   tearDown(() => container.dispose());
+
+  for (final width in [390.0, 768.0]) {
+    testWidgets('ficha exonerada muestra registrado15 y cobro17.70 sin cambiar datos a $width', (tester) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      form.loadDataFromProduct(Product(id: 1, nombre: 'Exonerado QA', tipoAfectacion: '20', igv: false,
+        precioCompra: 0, preciosVenta: [ProductPrice(tipoPrecio: 'POR_DEFECTO', nombre: 'General', precio: 15)]), [], _unidades);
+      await tester.pumpWidget(UncontrolledProviderScope(container: container,
+        child: MaterialApp(home: Scaffold(body: ProductPreciosSection(formKey: GlobalKey<FormState>())))));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Importe propuesto:'), findsOneWidget);
+      expect(find.textContaining('17.70'), findsOneWidget);
+      expect(form.state.preciosVenta.single.precio, 15);
+      expect(form.state.product.igv, false);
+      expect(form.state.tipoAfectacion, '20');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test('NULL heredado conserva la representación monetaria al mostrar y guardar el neto', () {
+    form.loadDataFromProduct(Product(id: 7, nombre: 'Anterior', tipoAfectacion: '10',
+      preciosVenta: [ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 15)]), [], _unidades);
+    expect(form.precioVentaPropuesto(15), closeTo(17.7, 1e-8));
+    expect(form.formTomodel().preciosVenta!.single.precioNeto, 15);
+    expect(form.state.product.igv, isNull);
+  });
 
   test('gravado con precio sin impuestos: el campo editable es el neto y recalcular no duplica el IGV', () {
     form.loadDataFromProduct(

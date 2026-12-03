@@ -12,17 +12,17 @@ Product _producto(String? afectacion, bool? igv) => Product(
     );
 
 void main() {
-  test('solo un gravado con precio sin IGV suma el IGV al vender', () {
-    expect(sumaIgvEnVenta(_producto('10', false)), isTrue);
-    expect(sumaIgvEnVenta(_producto(null, null)), isTrue);
-    expect(sumaIgvEnVenta(_producto('10', true)), isFalse);
-    expect(sumaIgvEnVenta(_producto('20', false)), isFalse);
-    expect(sumaIgvEnVenta(_producto('30', null)), isFalse);
+  test('la conversión anterior no decide la afectación fiscal', () {
+    expect(conviertePrecioRegistrado(_producto('10', false)), isTrue);
+    expect(conviertePrecioRegistrado(_producto(null, null)), isTrue);
+    expect(conviertePrecioRegistrado(_producto('10', true)), isFalse);
+    expect(conviertePrecioRegistrado(_producto('20', false)), isTrue);
+    expect(conviertePrecioRegistrado(_producto('30', null)), isTrue);
   });
 
-  test('el precio de un exonerado con flag igv en No no cambia', () {
+  test('el importe automático del exonerado antiguo se conserva', () {
     final pv = Office(id: 1);
-    expect(getPriceProduct(_producto('20', false), pv, {'igv': 0.18}), 10);
+    expect(getPriceProduct(_producto('20', false), pv, {'igv': 0.18}), closeTo(11.8, 1e-9));
     expect(getPriceProduct(_producto('10', false), pv, {'igv': 0.18}), closeTo(11.8, 1e-9));
   });
 

@@ -4,9 +4,21 @@ import 'package:teki_app/src/data/models/teki_model/office.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
 
-/// Un precio guardado sin IGV (flag igv en No o vacío) recibe el IGV al vender, pero
-/// solo si el producto es gravado: un exonerado o inafecto no lleva IGV.
-bool sumaIgvEnVenta(Product product) => esGravado(product.tipoAfectacion) && product.igv != true;
+/// Representación monetaria del catálogo anterior. La afectación fiscal se calcula en la línea.
+bool conviertePrecioRegistrado(Product product) => product.igv != true;
+
+/// Cobro de referencia de factura/boleta; separa la representación anterior del impuesto de la línea.
+double precioCobroCatalogo(Product product, double precio, {double igv = 0.18,
+    bool incluyeIgv = true, bool retornoEnvase = false, Office? office}) {
+  final factor = 1 + igv;
+  final convertido = precio * (conviertePrecioRegistrado(product) ? factor : 1);
+  if (incluyeIgv) return convertido;
+  final envase = retornoEnvase && product.envaseRetornable == true && product.productoEnvase?.id != null;
+  final valor = envase || conviertePrecioRegistrado(product) ? convertido / factor : convertido;
+  final afectacion = (office?.codigoAfectacionPorDefecto?.isNotEmpty ?? false)
+      ? office!.codigoAfectacionPorDefecto : product.tipoAfectacion;
+  return esGravado(afectacion) ? valor * factor : valor;
+}
 
 /// Gravado oneroso ('10'); vacío o nulo cuenta como gravado, como en la web.
 bool esGravado(String? afectacion) =>
@@ -19,7 +31,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
       final elegido = contexto!.elegir(product, puntoVenta.id, (ops['qty'] as num?)?.toDouble() ?? 1);
       if(elegido?.precio == null) throw StateError('No hay precio comercial. Selecciona un precio o ingresa uno autorizado.');
       final igv = (ops['igv'] as num?)?.toDouble() ?? 0;
-      var precio = elegido!.precio! * (sumaIgvEnVenta(product) ? 1 + igv : 1);
+      var precio = elegido!.precio! * (conviertePrecioRegistrado(product) ? 1 + igv : 1);
       if(ops.containsKey('porcentajeRecargoPorItem') && ops['absolute'] != true) {
         precio = precio / (1 + igv + ((ops['porcentajeRecargoPorItem'] as num?)?.toDouble() ?? 0) / 100) * (1 + igv);
       }
@@ -41,7 +53,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
         final wholesalePrice = _wholesale(listPrices, ops['qty']);
         if (wholesalePrice != null) {
           double price = wholesalePrice.precio ?? 0;
-          if (sumaIgvEnVenta(product)) {
+          if (conviertePrecioRegistrado(product)) {
             price *= (1 + igv);
           }
           // Apply the same porcentajeRecargoPorItem adjustment as the default price
@@ -59,7 +71,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
           listPrices.firstWhere((pv) => pv.tipoPrecio == 'POR_DEFECTO', orElse: () => ProductPrice(precio: 0, tipoPrecio: 'POR_DEFECTO'));
       double defaultPrice = defaultPriceObj.precio ?? 0;
 
-      if (sumaIgvEnVenta(product)) {
+      if (conviertePrecioRegistrado(product)) {
         defaultPrice *= (1 + igv);
       }
 

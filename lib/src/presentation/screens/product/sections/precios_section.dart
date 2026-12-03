@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
-import 'package:teki_app/src/utils/price.dart';
 import 'package:teki_app/src/presentation/screens/product/sections/precios_compra_section.dart';
 import 'package:teki_app/src/presentation/widgets/text_field/dropdown_form_field_section.dart';
 import 'package:teki_app/src/presentation/widgets/text_field/text_field_section.dart';
@@ -75,7 +74,7 @@ class ProductPreciosSection extends HookConsumerWidget {
                     ),
                   ],
                 ),
-                if (precioVentaSinIgv(ref))
+                if (precioVentaConConversion(ref))
                   Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(10),
@@ -91,7 +90,7 @@ class ProductPreciosSection extends HookConsumerWidget {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Los precios de venta de este producto están registrados sin IGV: al vender se les suma el IGV.',
+                            'Revisa el importe propuesto para la sede actual, sin recargos ni descuentos. La afectación determina el impuesto.',
                             style: TextStyle(fontSize: 12),
                           ),
                         ),
@@ -124,15 +123,15 @@ class ProductPreciosSection extends HookConsumerWidget {
   }
 }
 
-/// Como la web: gravado antiguo con los precios guardados sin IGV en una empresa que vende con IGV incluido.
-bool precioVentaSinIgv(WidgetRef ref) {
+/// Aviso de conversión monetaria anterior; el impuesto depende de la afectación de la línea.
+bool precioVentaConConversion(WidgetRef ref) {
   final form = ref.watch(productFormProvider);
   final incluido = ref.watch(sesionProvider).config?.preciosIncluidoIgv == true;
-  // Como la web (model.igv !== true): el flag en No o vacío hace que la venta sume IGV.
+  // El flag anterior en No o vacío conserva su representación monetaria.
   // Un producto nuevo no tiene flag guardado y se crea con igv en Sí.
   final igvGuardado = form.product.id == null ? form.igv : form.product.igv;
-  // Como sumaIgvEnVenta: un exonerado o inafecto nunca recibe IGV al vender.
-  return incluido && esGravado(form.tipoAfectacion) && igvGuardado != true;
+  // Esta diferencia de importe no es IGV fiscal en un exonerado o inafecto.
+  return incluido && igvGuardado != true;
 }
 
 class PriceEditBottomSheet extends HookConsumerWidget {
@@ -233,6 +232,9 @@ class PriceEditBottomSheet extends HookConsumerWidget {
       return null;
     }, [neto]);
 
+    final propuesto = ref.read(productFormProvider.notifier).precioVentaPropuesto(precioVenta.precio ?? 0);
+    final moneda = ref.watch(productFormProvider).moneda;
+
     final bool isReadOnly = precioVenta.tipoPrecio != "ESPECIAL";
     // Unidades mayoreo solo aplica al tipo MAYOREO (no a ESPECIAL ni por defecto).
     final bool isMayoreo = precioVenta.tipoPrecio == "MAYOREO";
@@ -314,6 +316,12 @@ class PriceEditBottomSheet extends HookConsumerWidget {
                       },
                     ),
                   ),
+                  if ((propuesto - (precioVenta.precio ?? 0)).abs() > 0.000001)
+                    SizedBox(
+                      width: constraints.maxWidth,
+                      child: Text('Importe propuesto: ${formatExchange(moneda: moneda)} ${formatDouble(propuesto)}',
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ),
                   SizedBox(
                     width: halfWidth,
                     child: TextFieldSection(
