@@ -124,7 +124,10 @@ class ProductPreciosSection extends HookConsumerWidget {
 bool precioVentaSinIgv(WidgetRef ref) {
   final form = ref.watch(productFormProvider);
   final incluido = ref.watch(sesionProvider).config?.preciosIncluidoIgv == true;
-  return incluido && form.tipoAfectacion == '10' && !form.igv;
+  // Como la web (model.igv !== true): el flag en No o vacío hace que la venta sume IGV.
+  // Un producto nuevo no tiene flag guardado y se crea con igv en Sí.
+  final igvGuardado = form.product.id == null ? form.igv : form.product.igv;
+  return incluido && igvGuardado != true;
 }
 
 class PriceEditBottomSheet extends HookConsumerWidget {

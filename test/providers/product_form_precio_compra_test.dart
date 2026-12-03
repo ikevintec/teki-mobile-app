@@ -28,8 +28,8 @@ class _Images implements ImageRepository {
 }
 
 class _Session extends SesionNotifier {
-  _Session() : super(saleStationRepository: _Stations()) {
-    state = SesionState(login: LoginResponse(user: User(id: 1)), config: ConfigCompany(igv: 0.18));
+  _Session({double? igv = 0.18}) : super(saleStationRepository: _Stations()) {
+    state = SesionState(login: LoginResponse(user: User(id: 1)), config: ConfigCompany(igv: igv));
   }
 }
 
@@ -140,5 +140,40 @@ void main() {
 
     form.modifyPrecioVenta(0, (p) => p.copyWith(precio: 15), false);
     expect(form.state.preciosVenta.first.margenUtilidad, closeTo(50, 1e-9));
+  });
+
+  test('sin neto guardado se deriva del precio de compra con IGV, como la web', () {
+    form.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompraIncImp: true, precioCompra: 118),
+        [],
+        _unidades);
+    expect(form.state.precioCompraNeto, closeTo(100, 1e-9));
+  });
+
+  test('apagar y prender el IGV de un inafecto lo devuelve a inafecto', () {
+    form.loadDataFromProduct(
+        Product(nombre: 'I', tipoAfectacion: '30', igv: true, precioCompraIncImp: true, precioCompra: 10),
+        [],
+        _unidades);
+    form.setGravado(true);
+    expect(form.state.tipoAfectacion, '10');
+    form.setGravado(false);
+    expect(form.state.tipoAfectacion, '30');
+  });
+
+  test('una empresa sin tasa propia usa el 18 % al recalcular el precio de compra', () {
+    final sinTasa = ProviderContainer(overrides: [
+      sesionProvider.overrideWith((ref) => _Session(igv: null)),
+      productFormProvider.overrideWith(
+          (ref) => ProductFormNotifier(ref: ref, productsRepository: _Products(), imageRepository: _Images())),
+    ]);
+    addTearDown(sinTasa.dispose);
+    final f = sinTasa.read(productFormProvider.notifier);
+    f.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompraIncImp: true, precioCompra: 118, precioCompraNeto: 100),
+        [],
+        _unidades);
+    f.setFactor(1);
+    expect(f.state.precioCompraNeto, closeTo(100, 1e-9));
   });
 }

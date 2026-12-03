@@ -648,7 +648,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final sesion = _sesionComercial;
     final tipo = sesion.comercial?.tipo(precio.tipoComercialId);
     final igv = sesion.config?.igv ?? 0;
-    final unitario = (precio.precio ?? 0) * (actual.producto?.igv == false ? 1 + igv : 1);
+    // Como price.dart y la web (!product.igv): igv nulo también suma IGV.
+    final sumaIgv = actual.producto != null && actual.producto!.igv != true;
+    final unitario = (precio.precio ?? 0) * (sumaIgv ? 1 + igv : 1);
     final lineas = [...state.productsSales];
     lineas[index] = actual.copyWith(precioVentaUnitario:unitario,
       valorUnitario:unitario / (1 + igv), montoOriginal:unitario, precioManual:true,

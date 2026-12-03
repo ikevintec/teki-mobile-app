@@ -112,8 +112,31 @@ void main() {
       final notifier = PurchaseFormNotifier(_Repo())..setIncIgv(false);
       notifier.addProduct(conNeto(1, '10'));
       final linea = notifier.state.items.single;
-      expect(linea.precioCompra, 10);
+      expect(linea.precioCompra, closeTo(10, 1e-9));
       expect(linea.precioFinal(false, _igv), closeTo(11.8, 1e-9));
+    });
+
+    test('sin IGV el neto sale del precio con IGV aunque el neto guardado falte, sea 0 o use otra tasa', () {
+      final notifier = PurchaseFormNotifier(_Repo())..setIncIgv(false);
+      notifier.addProduct(Product(id: 1, nombre: 'Sin neto', tipoAfectacion: '10', precioCompra: 11.8), igvRate: _igv);
+      notifier.addProduct(
+          Product(id: 2, nombre: 'Neto 0', tipoAfectacion: '10', precioCompra: 11.8, precioCompraNeto: 0), igvRate: _igv);
+      // Neto guardado con la tasa reducida de un restaurante (10.5 %): la compra usa la suya.
+      notifier.addProduct(
+          Product(id: 3, nombre: 'Rest', tipoAfectacion: '10', precioCompra: 11.8, precioCompraNeto: 11.8 / 1.105),
+          igvRate: _igv);
+      for (final linea in notifier.state.items) {
+        expect(linea.precioCompra, closeTo(10, 1e-9));
+        expect(linea.precioFinal(false, _igv), closeTo(11.8, 1e-9));
+      }
+    });
+
+    test('un producto con moneda vacía se trata como soles y precarga su precio', () {
+      final notifier = PurchaseFormNotifier(_Repo());
+      notifier.addProduct(Product(id: 4, nombre: 'Vacía', tipoAfectacion: '10', moneda: '', precioCompra: 11.8));
+      expect(notifier.state.items.single.precioCompra, 11.8);
+      expect(monedaDeProducto(Product(moneda: '')), 'PEN');
+      expect(monedaDeProducto(Product(moneda: 'USD')), 'USD');
     });
 
     test('sin IGV una exonerada precarga su precio de compra', () {

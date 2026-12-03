@@ -7,6 +7,7 @@ import 'package:teki_app/src/data/models/teki_model/office.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/repositories/inventory_adjustment_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/inventory_adjustment_repository.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/utils/notifications.dart';
 
 // Representa un lote/serie en el formulario de ajuste
@@ -65,7 +66,7 @@ class AdjustmentFormItem {
   }) : nuevoStock = nuevoStock ?? stockActual;
 
   /// Diferencia: positivo = entrada, negativo = salida
-  double get delta => nuevoStock - stockActual;
+  double get delta => redondearCantidad(nuevoStock - stockActual);
 
   /// Tipo calculado automáticamente según el delta
   String get tipo => delta >= 0 ? 'ENTRADA' : 'SALIDA';
@@ -341,7 +342,7 @@ class InventoryAdjustmentNotifier
     }
     final sum = item.sumAllLotes;
     final expected = item.nuevoStock;
-    if ((sum - expected).abs() > 0.001) {
+    if (!mismaCantidad(sum, expected)) {
       return 'Suma de lotes (${_fmt(sum)}) ≠ stock nuevo (${_fmt(expected)})';
     }
     return null;
@@ -358,8 +359,7 @@ class InventoryAdjustmentNotifier
     );
   }
 
-  String _fmt(double v) =>
-      v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+  String _fmt(double v) => formatCantidad(v);
 }
 
 class InventoryAdjustmentFormState {

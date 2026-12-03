@@ -93,12 +93,20 @@ class _AnalyticsUtilidadSectionState
 
   @override
   Widget build(BuildContext context) {
+    // watch: si la sesión cambia con la tarjeta montada se vuelve a evaluar el permiso.
+    final permitido =
+        dashboardAllows(ref.watch(sesionProvider), 'VENTAS_VER_TOTALES');
+    if (permitido && _loadSeq == 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _loadSeq == 0) _load();
+      });
+    }
     return AnalyticsInsightCard(
       icon: Icons.trending_up,
       title: 'Utilidad',
       subtitle: 'sin IGV',
       loading: _loading,
-      visible: _permitido,
+      visible: permitido,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -156,9 +164,7 @@ class _AnalyticsUtilidadSectionState
                       : (r.utilidad! >= 0
                           ? const Color(0xFF1D9E75)
                           : const Color(0xFFD85A30)),
-                  nota: r.margen == null
-                      ? null
-                      : 'Margen ${r.margen!.toStringAsFixed(1)} %',
+                  nota: _notaUtilidad(r, s),
                 ),
               ),
             ],
@@ -166,13 +172,25 @@ class _AnalyticsUtilidadSectionState
           if (!r.completa)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: _nota(r.lineasSinCosto != null
-                  ? '${r.lineasSinCosto} de ${r.lineas} líneas no tienen costo conocido y no entran en la utilidad.'
-                  : 'Hay líneas sin costo conocido: la utilidad del periodo no se puede calcular.'),
+              child: _nota(r.lineasSinCosto == null
+                  ? 'Hay líneas sin costo conocido: la utilidad del periodo no se puede calcular.'
+                  : r.lineas == null
+                      ? '${r.lineasSinCosto} líneas no tienen costo conocido y no entran en la utilidad.'
+                      : '${r.lineasSinCosto} de ${r.lineas} líneas no tienen costo conocido y no entran en la utilidad.'),
             ),
         ],
       ),
     );
+  }
+
+  /// Como la web: si falta costo en algunas líneas, el margen se lee sobre lo vendido con costo.
+  String? _notaUtilidad(ResumenUtilidad r, String simbolo) {
+    final partes = <String>[
+      if (r.margen != null) 'Margen ${r.margen!.toStringAsFixed(1)} %',
+      if (!r.completa && r.base != null)
+        'sobre $simbolo ${fmtMontoAnalytics(r.base!)} vendidos con costo',
+    ];
+    return partes.isEmpty ? null : partes.join(' ');
   }
 
   Widget _dato(String label, String valor, {Color? color, String? nota}) {

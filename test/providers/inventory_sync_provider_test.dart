@@ -87,6 +87,24 @@ void main() {
       );
     },
   );
+
+  test('los lotes cuadran con el stock solo a 4 decimales exactos, como el backend', () {
+    final notifier = InventoryAdjustmentNotifier(
+      adjustmentRepository: _FakeAdjustmentRepository(),
+    );
+    AdjustmentFormItem conLote(double cantidad) => AdjustmentFormItem(
+          product: Product(validacionLote: true, tipoLote: 'LOTE'),
+          stockActual: 10,
+          nuevoStock: 10.3115,
+          lotes: [AdjustmentLoteItem(nombre: 'L1', cantidad: cantidad, tipoLote: 'LOTE')],
+        );
+
+    expect(conLote(10.3115).delta, 0.3115);
+    expect(notifier.loteValidationError(conLote(10.3115)), isNull);
+    final error = notifier.loteValidationError(conLote(10.311));
+    expect(error, contains('10.311'));
+    expect(error, contains('10.3115'));
+  });
 }
 
 class _FakeSyncRepository implements InventorySyncRepository {

@@ -200,8 +200,11 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
   }
 
   /// El switch «IGV» edita la afectación (10 gravado / 20 exonerado); el flag igv del producto ya no se edita.
+  /// Al apagarlo vuelve a la afectación no gravada que tenía el producto (30 inafecto no pasa a 20).
   void setGravado(bool gravado) {
-    state = state.copyWith(tipoAfectacion: gravado ? '10' : '20');
+    final original = state.product.tipoAfectacion ?? '';
+    final noGravada = original.isEmpty || original == '10' ? '20' : original;
+    state = state.copyWith(tipoAfectacion: gravado ? '10' : noGravada);
     changePrice();
   }
 
@@ -343,12 +346,18 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       final afectacion = product.tipoAfectacion ?? '';
       final gravado = afectacion.isEmpty || afectacion == '10';
       final precioCompra = product.precioCompra ?? 0.0;
+      final netoGuardado = product.precioCompraNeto ?? 0.0;
       final precioCompraNeto = !gravado &&
               precioCompraIncImp &&
               product.tipoProducto != 'PAQUETE' &&
               precioCompra != 0
           ? precioCompra
-          : product.precioCompraNeto ?? 0.0;
+          // Como la web: si falta el neto se deriva del precio de compra con IGV.
+          : precioCompraIncImp && precioCompra != 0 && netoGuardado == 0
+              ? (gravado && (product.igv ?? true)
+                  ? precioCompra / (1 + (ref.read(sesionProvider).config?.igv ?? 0.18))
+                  : precioCompra)
+              : netoGuardado;
       final precioCompraTemporal = precioCompraIncImp
           ? precioCompra
           : product.precioCompraNeto ?? precioCompra;
@@ -449,7 +458,8 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     final config = ref.read(sesionProvider).config;
     // Solo un gravado (afectación 10) cuyo precio guardado incluye IGV lleva IGV en la compra, como en la web.
     final llevaIgv = state.tipoAfectacion == '10' && state.igv;
-    final igvAmount = config!.igv;
+    // Como el backend: sin tasa propia de la empresa rige el parámetro global (18 %).
+    final igvAmount = config?.igv ?? 0.18;
     final precioCompraIncImp = state.precioCompraIncImp;
     final precioCompraTemporal = state.precioCompraTemporal;
     final factor = state.factor;
@@ -461,13 +471,13 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     } else {
       if (precioCompraIncImp) {
         state = state.copyWith(
-          precioCompraNeto: (precioCompraTemporal / (1.0 + igvAmount!)),
+          precioCompraNeto: (precioCompraTemporal / (1.0 + igvAmount)),
           precioCompra: precioCompraTemporal,
         );
       } else {
         state = state.copyWith(
           precioCompraNeto: precioCompraTemporal,
-          precioCompra: (precioCompraTemporal * (1.0 + igvAmount!)),
+          precioCompra: (precioCompraTemporal * (1.0 + igvAmount)),
         );
       }
     }

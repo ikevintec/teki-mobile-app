@@ -38,6 +38,13 @@ String formatCantidad(double value) {
       : texto;
 }
 
+/// Cantidad redondeada a 4 decimales, la escala del inventario en el backend.
+double redondearCantidad(double value) => (value * 10000).round() / 10000;
+
+/// Como el backend (BigDecimal escala 4): dos cantidades cuadran solo si son iguales a 4 decimales.
+bool mismaCantidad(double a, double b) =>
+    redondearCantidad(a) == redondearCantidad(b);
+
 String formatDouble(double value) {
   if (value == value.toInt()) {
     return value.toInt().toString(); // 7.0 → 7

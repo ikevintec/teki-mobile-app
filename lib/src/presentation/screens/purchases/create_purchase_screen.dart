@@ -28,6 +28,8 @@ class CreatePurchaseScreen extends ConsumerStatefulWidget {
 }
 
 class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
+  // Cubre también la carga del tipo de cambio, antes de que submit marque submitting.
+  bool _enviando = false;
   static final _fmt = NumberFormat('#,##0.00', 'en_US');
   static final _fmtFecha = DateFormat('dd/MM/yyyy');
 
@@ -48,11 +50,20 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
   }
 
   // ── Items ─────────────────────────────────────────────────────────────
+  // Como la web: la compra usa la tasa general (18 %), no la reducida de la
+  // empresa (restaurantes 10.5 %), que solo aplica a sus ventas.
+  double _igvCompra() {
+    final config = ref.read(sesionProvider).config;
+    return config?.igvPorDefecto ?? config?.igv ?? 0.18;
+  }
+
   Future<void> _agregarProducto() async {
     final producto = await ProductPickerSheet.show(context,
         titulo: 'Agregar producto a la compra');
     if (producto == null) return;
-    final error = ref.read(purchaseFormProvider.notifier).addProduct(producto);
+    final error = ref
+        .read(purchaseFormProvider.notifier)
+        .addProduct(producto, igvRate: _igvCompra());
     if (error != null) warningNotification(error, fromTop: false);
   }
 
@@ -69,8 +80,9 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       warningNotification('Producto no encontrado: $code', fromTop: false);
       return;
     }
-    final error =
-        ref.read(purchaseFormProvider.notifier).addProduct(results.first);
+    final error = ref
+        .read(purchaseFormProvider.notifier)
+        .addProduct(results.first, igvRate: _igvCompra());
     if (error != null) warningNotification(error, fromTop: false);
   }
 
@@ -145,12 +157,13 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
         ],
       ),
     );
-    if (confirmar != true) return;
+    if (confirmar != true || _enviando) return;
 
+    setState(() => _enviando = true);
     try {
       // Un producto en otra moneda guarda su costo convertido con el tipo de cambio.
       final List<Currency> monedas =
-          form.items.any((it) => (it.product.moneda ?? 'PEN') != 'PEN')
+          form.items.any((it) => monedaDeProducto(it.product) != 'PEN')
               ? await CurrencyRepositoryImpl().getCurrencies()
               : const [];
       await ref.read(purchaseFormProvider.notifier).submit(
@@ -167,6 +180,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       }
     } catch (e) {
       errorNotification(e.toString(), fromTop: false);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
     }
   }
 
@@ -248,8 +263,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
           child: ElevatedButton.icon(
-            onPressed: form.submitting ? null : _registrar,
-            icon: form.submitting
+            onPressed: form.submitting || _enviando ? null : _registrar,
+            icon: form.submitting || _enviando
                 ? const SizedBox(
                     width: 16,
                     height: 16,

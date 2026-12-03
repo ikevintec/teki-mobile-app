@@ -17,6 +17,12 @@ import 'package:teki_app/src/utils/moneda.dart';
 
 const Object _noValue = Object();
 
+/// Moneda del producto; vacía o nula es la moneda por defecto.
+String monedaDeProducto(Product product, {String porDefecto = 'PEN'}) {
+  final moneda = product.moneda;
+  return moneda == null || moneda.isEmpty ? porDefecto : moneda;
+}
+
 /// Línea del formulario de compra.
 class PurchaseFormItem {
   final Product product;
@@ -159,7 +165,8 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
       state = state.copyWith(observacion: value);
 
   /// Agrega el producto; devuelve el motivo si no se puede agregar.
-  String? addProduct(Product product) {
+  /// [igvRate] es la tasa de la compra: con ella se deriva el precio sin IGV, como la web.
+  String? addProduct(Product product, {double igvRate = 0.18}) {
     // La app no registra lotes ni series: comprar uno de estos productos subiría
     // el stock sin sus lotes (la web los exige en la recepción).
     if (product.validacionLote == true) {
@@ -169,15 +176,17 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
       return '${product.nombre} ya está agregado';
     }
     final item = PurchaseFormItem(product: product);
-    // Precarga el último precio de compra con el sentido del switch: «sin IGV»
-    // en una gravada toma el neto (como la web); si no, el precio con IGV.
+    // Precarga el último precio de compra con el sentido del switch. Como la web,
+    // «sin IGV» en una gravada sale del precio con IGV y la tasa de la compra
+    // (el neto guardado puede faltar, ser 0 o venir de la tasa reducida de ventas).
     // Un producto en otra moneda tiene el costo en esa moneda: se digita en soles.
-    final otraMoneda = (product.moneda ?? 'PEN') != 'PEN';
+    final otraMoneda = monedaDeProducto(product) != 'PEN';
+    final ultimo = product.precioCompra ?? 0;
     final precioCompra = otraMoneda
         ? 0.0
         : !state.incIgv && item.gravado
-            ? product.precioCompraNeto ?? product.precioCompra ?? 0
-            : product.precioCompra ?? 0;
+            ? ultimo / (1 + igvRate)
+            : ultimo;
     state = state.copyWith(items: [
       ...state.items,
       item.copyWith(precioCompra: precioCompra),
@@ -222,7 +231,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
         final precioConIgv = it.precioFinal(state.incIgv, igvRate);
         final precioNeto = it.precioNeto(state.incIgv, igvRate);
         // Como la web: el costo del catálogo va en la moneda del producto, convertido con el tipo de cambio.
-        final monedaProducto = it.product.moneda ?? codigoMoneda;
+        final monedaProducto = monedaDeProducto(it.product, porDefecto: codigoMoneda);
         double aProducto(double monto) =>
             convertirMoneda(monto, codigoMoneda, monedaProducto, monedas);
         return PurchaseDetail(
