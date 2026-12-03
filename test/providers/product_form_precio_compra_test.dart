@@ -18,6 +18,11 @@ class _Stations implements SaleStationRepository {
 }
 
 class _Products implements ProductsRepository {
+  final eliminados = <int>[];
+
+  @override
+  Future<void> deleteProductPrice(int id) async => eliminados.add(id);
+
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -38,12 +43,14 @@ final _unidades = [UnitCode(id: 1, codigo: 'NIU')];
 void main() {
   late ProviderContainer container;
   late ProductFormNotifier form;
+  late _Products productos;
 
   setUp(() {
+    productos = _Products();
     container = ProviderContainer(overrides: [
       sesionProvider.overrideWith((ref) => _Session()),
       productFormProvider.overrideWith(
-          (ref) => ProductFormNotifier(ref: ref, productsRepository: _Products(), imageRepository: _Images())),
+          (ref) => ProductFormNotifier(ref: ref, productsRepository: productos, imageRepository: _Images())),
     ]);
     form = container.read(productFormProvider.notifier);
   });
@@ -165,7 +172,7 @@ void main() {
     final sinTasa = ProviderContainer(overrides: [
       sesionProvider.overrideWith((ref) => _Session(igv: null)),
       productFormProvider.overrideWith(
-          (ref) => ProductFormNotifier(ref: ref, productsRepository: _Products(), imageRepository: _Images())),
+          (ref) => ProductFormNotifier(ref: ref, productsRepository: productos, imageRepository: _Images())),
     ]);
     addTearDown(sinTasa.dispose);
     final f = sinTasa.read(productFormProvider.notifier);
@@ -175,5 +182,46 @@ void main() {
         _unidades);
     f.setFactor(1);
     expect(f.state.precioCompraNeto, closeTo(100, 1e-9));
+  });
+
+  test('formTomodel no cambia el estado: los nombres siguen para reintentar si falla', () {
+    form.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompra: 0, preciosVenta: [
+          ProductPrice(tipoPrecio: 'POR_DEFECTO', nombre: 'Público', precio: 11.8),
+        ]),
+        [],
+        _unidades);
+    final nombre = form.state.preciosVenta.single.nombre;
+    expect(nombre, isNotEmpty);
+    expect(form.formTomodel().preciosVenta!.single.nombre, '');
+    expect(form.state.preciosVenta.single.nombre, nombre);
+  });
+
+  test('precio de compra en 0 no envía un neto en 0 sobre el costo guardado', () {
+    form.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompra: 11.8, precioCompraNeto: 10),
+        [],
+        _unidades);
+    form.setPrecioCompraTemporal(0);
+    form.changePrice();
+    final producto = form.formTomodel();
+    expect(producto.precioCompra, 11.8);
+    expect(producto.precioCompraNeto, 10);
+  });
+
+  test('quitar un precio guardado lo da de baja en el backend; uno nuevo solo sale de la lista', () async {
+    form.loadDataFromProduct(
+        Product(nombre: 'G', tipoAfectacion: '10', igv: true, preciosVenta: [
+          ProductPrice(id: 1, tipoPrecio: 'POR_DEFECTO', precio: 10),
+          ProductPrice(id: 2, tipoPrecio: 'MAYOREO', precio: 9),
+        ]),
+        [],
+        _unidades);
+    form.addNewPrice();
+    await form.removePrice(2);
+    expect(productos.eliminados, isEmpty);
+    await form.removePrice(1);
+    expect(productos.eliminados, [2]);
+    expect(form.state.preciosVenta.map((p) => p.id), [1]);
   });
 }

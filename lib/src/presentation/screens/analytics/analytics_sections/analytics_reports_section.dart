@@ -339,8 +339,10 @@ class _AnalyticsReportSectionState
                 Text(
                   principal == null
                       ? 'Sin ventas registradas'
-                      : '${_ventasHoy!.totalVentas} venta(s) · ticket prom. '
-                          '${_simbolo(principal.moneda)} ${_fmtMonto(_ventasHoy!.ticketPromedio(principal.moneda))}',
+                      : _ventasHoy!.ticketPromedio(principal.moneda) == null
+                          ? '${_ventasHoy!.totalVentas} venta(s)'
+                          : '${_ventasHoy!.totalVentas} venta(s) · ticket prom. '
+                              '${_simbolo(principal.moneda)} ${_fmtMonto(_ventasHoy!.ticketPromedio(principal.moneda)!)}',
                   style: GoogleFonts.roboto(
                     fontSize: 11,
                     color: Colors.white.withValues(alpha: 0.75),

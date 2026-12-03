@@ -85,11 +85,16 @@ void main() {
   });
 
   group('Agregar productos', () {
-    test('un producto con lotes o series no se agrega y explica el motivo', () {
+    test('un producto con lotes se agrega y exige lotes que sumen lo que ingresa', () {
       final notifier = PurchaseFormNotifier(_Repo());
-      final motivo = notifier.addProduct(_producto(7, '10', lotes: true));
-      expect(motivo, contains('lotes o series'));
-      expect(notifier.state.items, isEmpty);
+      expect(notifier.addProduct(_producto(7, '10', lotes: true)), isNull);
+      notifier
+        ..setCantidad(0, 3)
+        ..setBonificada(0, 1);
+      expect(notifier.state.items.single.cantidadInventario, 4);
+      expect(notifier.state.errorItems(_igv), contains('deben sumar 4'));
+      notifier.setLotes(0, const [LoteCompra(serie: 'A', cantidad: 2.5), LoteCompra(serie: 'B', cantidad: 1.5)]);
+      expect(notifier.state.errorItems(_igv), isNull);
     });
 
     test('un producto sin lotes se agrega una sola vez', () {
@@ -206,5 +211,78 @@ void main() {
     );
     expect(repo.guardada, isNull);
     expect(notifier.state.submitting, isFalse);
+  });
+
+  group('Fase D: afectación, bonificación, descuento y lotes', () {
+    test('una línea gratuita registra su valor pero no suma al total ni al IGV', () {
+      final form = PurchaseFormState(fecha: DateTime(2026), items: [
+        _linea('10', 11.8),
+        _linea('10', 11.8).copyWith(afectacion: '15'),
+      ]);
+      expect(form.totalCompra(_igv), closeTo(23.6, 1e-9));
+      expect(form.gratuito(_igv), closeTo(23.6, 1e-9));
+      expect(form.montoIgv(_igv), closeTo(3.6, 1e-9));
+    });
+
+    test('el descuento por ítem baja el total y la base gravada', () {
+      final form = PurchaseFormState(fecha: DateTime(2026), items: [
+        _linea('10', 11.8).copyWith(descuento: 3.6),
+      ]);
+      expect(form.totalCompra(_igv), closeTo(20, 1e-9));
+      expect(form.baseImponible(_igv), closeTo(20 / 1.18, 1e-9));
+      expect(form.descuentoPorItem(), closeTo(3.6, 1e-9));
+    });
+
+    test('un descuento mayor al importe o una cantidad en 0 no se registran', () {
+      expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 1).copyWith(descuento: 5)])
+          .errorItems(_igv), contains('supera'));
+      expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 1, cantidad: 0)])
+          .errorItems(_igv), contains('cantidad'));
+    });
+
+    test('la línea gratuita puede ir con precio 0 pero una onerosa no', () {
+      expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 0).copyWith(afectacion: '31')])
+          .errorItems(_igv), isNull);
+      expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 0)])
+          .errorItems(_igv), contains('precio'));
+    });
+
+    test('el payload lleva afectación, bonificación, descuento, lotes y conserva precioCompraIncImp', () async {
+      final repo = _Repo();
+      final notifier = PurchaseFormNotifier(repo)
+        ..setProveedor(Supplier(id: 1))
+        ..setMetodoPago(PaymentMethod(id: 1));
+      notifier.addProduct(Product(
+          id: 3, nombre: 'L', tipoAfectacion: '10', precioCompra: 11.8,
+          precioCompraIncImp: false, validacionLote: true, tipoLote: 'LOTE'));
+      notifier
+        ..setCantidad(0, 2)
+        ..setBonificada(0, 1)
+        ..setDescuento(0, 3.6)
+        ..setLotes(0, [LoteCompra(serie: 'L1', cantidad: 3, fechaVencimiento: DateTime(2027))]);
+      await notifier.submit(idPuntoVenta: 1, idEstacionVenta: 1, codigoMoneda: 'PEN', igvRate: _igv);
+      final compra = repo.guardada!;
+      final item = compra.items!.single;
+      expect(item.afectacionCompra, '10');
+      expect(item.tasaIgvCompra, _igv);
+      expect(item.cantidadBonificada, 1);
+      expect(item.montoBase, closeTo(23.6, 1e-9));
+      expect(item.montoDescuento, closeTo(3.6, 1e-9));
+      expect(item.importeTotal, closeTo(20, 1e-9));
+      expect(item.codigoDescuento, '00');
+      expect(item.producto!.precioCompraIncImp, false);
+      expect(item.producto!.tipoAfectacion, '10');
+      expect(item.lotes!.single.cantidad, 3);
+      expect(item.lotes!.single.lote!.serie, 'L1');
+      expect(item.lotes!.single.lote!.tipoLote, 'LOTE');
+      expect(compra.montoDescuento, closeTo(3.6, 1e-9));
+      expect(compra.movimientoCaja!.pagos!.single.monto, closeTo(20, 1e-9));
+    });
+
+    test('la fecha de la compra viaja en UTC', () {
+      final fecha = DateTime(2026, 12, 2, 15, 3);
+      expect(Purchase(fecha: fecha).toJson()['fecha'], fecha.toUtc().toIso8601String());
+      expect((Purchase(fecha: fecha).toJson()['fecha'] as String).endsWith('Z'), isTrue);
+    });
   });
 }

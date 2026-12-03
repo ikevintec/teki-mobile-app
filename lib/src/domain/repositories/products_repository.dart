@@ -12,6 +12,8 @@ abstract class ProductsRepository {
   Future<List<Currency>> getCurrency();
   Future<Product> createProduct(Product product);
   Future<Product> updateProduct(Product product);
+  /// Baja explícita de un precio de venta guardado (como la web).
+  Future<void> deleteProductPrice(int id);
   Future<List<Product>> getProductsByCategory(String category);
   Future<List<Product>> getProductsByBrand(String brand);
 }

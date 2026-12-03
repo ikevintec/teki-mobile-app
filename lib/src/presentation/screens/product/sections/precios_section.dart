@@ -104,6 +104,9 @@ class ProductPreciosSection extends HookConsumerWidget {
                     children: [
                       if (index != 0) const SizedBox(height: 40),
                       PriceEditBottomSheet(
+                        // Al quitar o agregar un precio, cada tarjeta se rehace con
+                        // sus valores (si no, los campos quedaban corridos).
+                        key: ValueKey('precio-${preciosVenta.length}-$index'),
                         index: index,
                         tiposPrecioVenta: tiposPrecioVenta,
                         formKey: formKey,
@@ -142,12 +145,43 @@ class PriceEditBottomSheet extends HookConsumerWidget {
     required this.formKey,
   });
 
+  Future<void> _quitarPrecio(BuildContext context, WidgetRef ref) async {
+    final precio = ref.read(productFormProvider).preciosVenta[index];
+    if (precio.id != null) {
+      final confirmar = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Eliminar precio'),
+          content: Text('Se eliminará el precio «${precio.nombre ?? ''}» del producto. ¿Continuar?'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Eliminar')),
+          ],
+        ),
+      );
+      if (confirmar != true) return;
+    }
+    // El interceptor global muestra el error si el backend no lo permite.
+    try {
+      await ref.read(productFormProvider.notifier).removePrice(index);
+    } catch (e) {
+      debugPrint('No se pudo eliminar el precio: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    List<Map<String, String>> tiposPrecioVentaFiltrado =
-        tiposPrecioVenta.sublist(index == 0 ? 0 : 1);
-
     final precioVenta = ref.watch(productFormProvider).preciosVenta[index];
+    // «Por defecto» solo se elige en el primero, pero un precio ya guardado así
+    // (p. ej. por punto de venta) debe verse en su selector, no en blanco.
+    final List<Map<String, String>> tiposPrecioVentaFiltrado = index == 0 ||
+            precioVenta.tipoPrecio == tiposPrecioVenta.first['value']
+        ? tiposPrecioVenta
+        : tiposPrecioVenta.sublist(1);
     final nombreController =
         useTextEditingController(text: precioVenta.nombre ?? "");
     final utilidadController = useTextEditingController(
@@ -386,9 +420,7 @@ class PriceEditBottomSheet extends HookConsumerWidget {
           child: IconButton(
             icon: const Icon(Icons.close,
                 size: 20, color: Colors.red),
-            onPressed: () {
-              ref.read(productFormProvider.notifier).removePrice(index);
-            },
+            onPressed: () => _quitarPrecio(context, ref),
           ),
         ),
       ],

@@ -297,7 +297,14 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     changePrice();
   }
 
-  void removePrice(int index) {
+  /// Quita el precio. Uno ya guardado se da de baja en el backend, como la web:
+  /// el PUT de /products conserva los precios comerciales que no llegan.
+  Future<void> removePrice(int index) async {
+    if (state.preciosVenta.length <= 1 || index >= state.preciosVenta.length) {
+      return;
+    }
+    final id = state.preciosVenta[index].id;
+    if (id != null) await productsRepository.deleteProductPrice(id);
     if (state.preciosVenta.length > 1) {
       state = state.copyWith(
         preciosVenta: [
@@ -512,22 +519,19 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
   }
 
   //imprimir el estado actual
+  /// Arma el producto a enviar sin tocar el estado: si el guardado falla, el
+  /// formulario queda igual y se puede reintentar.
   Product formTomodel() {
-    for (int i = 0; i < state.preciosVenta.length; i++) {
-      ProductPrice precioVenta = state.preciosVenta[i];
-      state = state.copyWith(
-        preciosVenta: [
-          ...state.preciosVenta.sublist(0, i),
-          precioVenta.copyWith(
-            nombre: state.preciosVenta[i].tipoPrecio == 'ESPECIAL'
-                ? state.preciosVenta[i].nombre
-                : '',
-            precioNeto: precioNetoDeVenta(precioVenta.precio ?? 0.0),
-          ),
-          ...state.preciosVenta.sublist(i + 1),
-        ],
-      );
-    }
+    final preciosVenta = [
+      for (final precioVenta in state.preciosVenta)
+        precioVenta.copyWith(
+          nombre: precioVenta.tipoPrecio == 'ESPECIAL' ? precioVenta.nombre : '',
+          precioNeto: precioNetoDeVenta(precioVenta.precio ?? 0.0),
+        ),
+    ];
+    // Sin precio de compra no se envía ninguno de los dos: el backend conserva
+    // el costo guardado en vez de quedar con precio anterior y neto en 0.
+    final sinPrecioCompra = state.precioCompra == 0.0;
     return state.product.copyWith(
       nombre: state.nombre,
       codigo: state.codigo,
@@ -548,11 +552,11 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       validacionLote: state.validacionLote,
       tipoLote: state.tipoLote.toUpperCase(),
       tipoProducto: state.tipoProducto,
-      preciosVenta: state.preciosVenta,
+      preciosVenta: preciosVenta,
       preciosPorPuntoVenta: state.preciosPorPuntoVenta,
-      precioCompraNeto: state.precioCompraNeto,
+      precioCompraNeto: sinPrecioCompra ? null : state.precioCompraNeto,
       precioCompraIncImp: state.precioCompraIncImp,
-      precioCompra: state.precioCompra == 0.0 ? null : state.precioCompra,
+      precioCompra: sinPrecioCompra ? null : state.precioCompra,
       mostrarEnWeb: state.mostrarEnWeb,
       mostrarEnRestaurante: state.mostrarEnRestaurante,
       favorito: state.favorito,

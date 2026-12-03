@@ -6,8 +6,10 @@ class DailySalesSummary {
 
   const DailySalesSummary({this.totalVentas = 0, this.montos = const []});
 
-  /// Ticket promedio de la moneda [moneda]; 0 si no hay ventas.
-  double ticketPromedio(String moneda) {
+  /// Ticket promedio de la moneda [moneda]; 0 si no hay ventas. Null si hubo
+  /// ventas en otra moneda: el conteo es de todas y el promedio saldría mezclado.
+  double? ticketPromedio(String moneda) {
+    if (montos.any((e) => e.moneda != moneda && e.monto != 0)) return null;
     if (totalVentas == 0) return 0;
     final m = montos.where((e) => e.moneda == moneda);
     if (m.isEmpty) return 0;

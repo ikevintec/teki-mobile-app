@@ -65,4 +65,8 @@ class ProductsRepositoryImpl extends ProductsRepository {
     return productsDatasource.updateProduct(product);
   }
 
+  @override
+  Future<void> deleteProductPrice(int id) =>
+      productsDatasource.deleteProductPrice(id);
+
 }

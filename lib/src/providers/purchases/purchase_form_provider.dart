@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:teki_app/src/providers/sale/credito_cuotas.dart';
+import 'package:teki_app/src/data/models/teki_model/batch_product.dart';
+import 'package:teki_app/src/data/models/teki_model/batch_product_purchase.dart';
 import 'package:teki_app/src/data/models/teki_model/cash_register_detail.dart';
 import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/office.dart';
@@ -23,41 +25,119 @@ String monedaDeProducto(Product product, {String porDefecto = 'PEN'}) {
   return moneda == null || moneda.isEmpty ? porDefecto : moneda;
 }
 
+/// Afectaciones de una línea de compra (como la web): las gratuitas no suman al total.
+const Map<String, String> afectacionesCompra = {
+  '10': 'Gravado',
+  '20': 'Exonerado',
+  '30': 'Inafecto',
+  '15': 'Gratuito gravado (bonificación)',
+  '21': 'Gratuito exonerado',
+  '31': 'Gratuito inafecto (bonificación)',
+};
+
+/// Afectación inicial de la línea: la del producto, o gravado si no es de compra.
+String afectacionInicial(Product product) {
+  final afectacion = product.tipoAfectacion;
+  return afectacion != null && afectacionesCompra.containsKey(afectacion)
+      ? afectacion
+      : '10';
+}
+
+/// Lote o serie que ingresa con la compra.
+class LoteCompra {
+  final String serie;
+  final double cantidad;
+  final DateTime? fechaVencimiento;
+
+  const LoteCompra({
+    required this.serie,
+    this.cantidad = 1,
+    this.fechaVencimiento,
+  });
+}
+
 /// Línea del formulario de compra.
 class PurchaseFormItem {
+  static int _siguienteClave = 0;
+
+  /// Clave estable de la línea: los campos siguen a su línea al quitar otra.
+  final int clave;
   final Product product;
   final double cantidad;
   final double precioCompra; // según incIgv: con o sin impuesto
+  final String afectacion;
+  final double cantidadBonificada;
+  final double descuento; // monto, sobre el importe de la línea
+  final List<LoteCompra> lotes;
 
-  const PurchaseFormItem({
+  PurchaseFormItem({
     required this.product,
     this.cantidad = 1,
     this.precioCompra = 0,
-  });
+    String? afectacion,
+    this.cantidadBonificada = 0,
+    this.descuento = 0,
+    this.lotes = const [],
+    int? clave,
+  })  : afectacion = afectacion ?? afectacionInicial(product),
+        clave = clave ?? _siguienteClave++;
 
-  PurchaseFormItem copyWith({double? cantidad, double? precioCompra}) =>
+  PurchaseFormItem copyWith({
+    double? cantidad,
+    double? precioCompra,
+    String? afectacion,
+    double? cantidadBonificada,
+    double? descuento,
+    List<LoteCompra>? lotes,
+  }) =>
       PurchaseFormItem(
+        clave: clave,
         product: product,
         cantidad: cantidad ?? this.cantidad,
         precioCompra: precioCompra ?? this.precioCompra,
+        afectacion: afectacion ?? this.afectacion,
+        cantidadBonificada: cantidadBonificada ?? this.cantidadBonificada,
+        descuento: descuento ?? this.descuento,
+        lotes: lotes ?? this.lotes,
       );
 
-  double get importe => cantidad * precioCompra;
+  /// Solo una línea gravada lleva IGV en los totales.
+  bool get gravado => afectacion == '10';
 
-  /// Como la web: solo una línea gravada (afectación 10 o vacía) suma o quita IGV.
-  bool get gravado {
-    final afectacion = product.tipoAfectacion;
-    return afectacion == null || afectacion.isEmpty || afectacion == '10';
-  }
+  /// Como la web: el precio de una gravada (también la gratuita gravada) se refiere con IGV.
+  bool get referenciaConIgv => gravado || RegExp(r'^1[1-6]$').hasMatch(afectacion);
 
-  /// Precio final unitario que se registra (con IGV solo si es gravada).
+  /// Onerosa: se paga. Las gratuitas registran su valor referencial pero no suman.
+  bool get onerosa => const ['10', '20', '30'].contains(afectacion);
+
+  bool get requiereLotes => product.validacionLote == true;
+
+  /// Unidades físicas que ingresan (pagadas + bonificadas) por el factor.
+  double get cantidadInventario =>
+      (cantidad + cantidadBonificada) * (product.factor ?? 1);
+
+  double get totalLotes => lotes.fold(0.0, (s, l) => s + l.cantidad);
+
+  /// Precio final unitario que se registra (con IGV si se refiere con IGV).
   double precioFinal(bool incIgv, double igvRate) =>
-      gravado && !incIgv ? precioCompra * (1 + igvRate) : precioCompra;
+      referenciaConIgv && !incIgv ? precioCompra * (1 + igvRate) : precioCompra;
 
-  /// Precio unitario sin IGV (en una línea no gravada es el mismo precio).
-  double precioNeto(bool incIgv, double igvRate) => gravado
+  /// Precio unitario sin IGV.
+  double precioNeto(bool incIgv, double igvRate) => referenciaConIgv
       ? precioFinal(incIgv, igvRate) / (1 + igvRate)
       : precioFinal(incIgv, igvRate);
+
+  /// Importe antes del descuento (0 en una gratuita).
+  double montoBase(bool incIgv, double igvRate) =>
+      onerosa ? cantidad * precioFinal(incIgv, igvRate) : 0;
+
+  /// Importe que se paga por la línea.
+  double importe(bool incIgv, double igvRate) =>
+      montoBase(incIgv, igvRate) - (onerosa ? descuento : 0);
+
+  /// Valor referencial de una línea gratuita.
+  double valorGratuito(bool incIgv, double igvRate) =>
+      onerosa ? 0 : cantidad * precioFinal(incIgv, igvRate);
 }
 
 class PurchaseFormState {
@@ -117,22 +197,49 @@ class PurchaseFormState {
         submitting: submitting ?? this.submitting,
       );
 
-  /// Total de la compra: suma por línea; el IGV solo se agrega a las gravadas.
-  double totalCompra(double igvRate) => items.fold(
-      0.0, (s, it) => s + it.cantidad * it.precioFinal(incIgv, igvRate));
+  /// Total de la compra: importe de las líneas onerosas menos sus descuentos.
+  double totalCompra(double igvRate) =>
+      items.fold(0.0, (s, it) => s + it.importe(incIgv, igvRate));
 
   /// Base de las líneas gravadas, sin IGV.
   double baseImponible(double igvRate) => items
       .where((it) => it.gravado)
-      .fold(0.0, (s, it) => s + it.cantidad * it.precioNeto(incIgv, igvRate));
+      .fold(0.0, (s, it) => s + it.importe(incIgv, igvRate) / (1 + igvRate));
 
   /// Importe de las líneas exoneradas o inafectas (no llevan IGV).
   double noGravado(double igvRate) => items
-      .where((it) => !it.gravado)
-      .fold(0.0, (s, it) => s + it.cantidad * it.precioFinal(incIgv, igvRate));
+      .where((it) => it.onerosa && !it.gravado)
+      .fold(0.0, (s, it) => s + it.importe(incIgv, igvRate));
+
+  /// Valor referencial de las líneas gratuitas (no se paga).
+  double gratuito(double igvRate) =>
+      items.fold(0.0, (s, it) => s + it.valorGratuito(incIgv, igvRate));
+
+  /// Suma de los descuentos por ítem.
+  double descuentoPorItem() =>
+      items.where((it) => it.onerosa).fold(0.0, (s, it) => s + it.descuento);
 
   double montoIgv(double igvRate) =>
       totalCompra(igvRate) - baseImponible(igvRate) - noGravado(igvRate);
+
+  /// Motivo por el que la compra no se puede registrar todavía, o null.
+  String? errorItems(double igvRate) {
+    for (final it in items) {
+      final nombre = it.product.nombre ?? 'un producto';
+      if (it.cantidad <= 0) return 'Ingresa la cantidad de $nombre';
+      if (it.onerosa && it.precioCompra <= 0) {
+        return 'Ingresa el precio de compra de $nombre';
+      }
+      if (it.descuento < 0 || it.descuento > it.montoBase(incIgv, igvRate) + 0.0001) {
+        return 'El descuento de $nombre supera su importe';
+      }
+      if (it.requiereLotes && (it.totalLotes - it.cantidadInventario).abs() > 0.0001) {
+        return '${it.product.tipoLote == 'SERIE' ? 'Las series' : 'Los lotes'} de $nombre '
+            'deben sumar ${it.cantidadInventario}';
+      }
+    }
+    return null;
+  }
 }
 
 class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
@@ -167,11 +274,6 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
   /// Agrega el producto; devuelve el motivo si no se puede agregar.
   /// [igvRate] es la tasa de la compra: con ella se deriva el precio sin IGV, como la web.
   String? addProduct(Product product, {double igvRate = 0.18}) {
-    // La app no registra lotes ni series: comprar uno de estos productos subiría
-    // el stock sin sus lotes (la web los exige en la recepción).
-    if (product.validacionLote == true) {
-      return 'Usa lotes o series: cómpralo desde la web';
-    }
     if (state.items.any((it) => it.product.id == product.id)) {
       return '${product.nombre} ya está agregado';
     }
@@ -184,7 +286,7 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
     final ultimo = product.precioCompra ?? 0;
     final precioCompra = otraMoneda
         ? 0.0
-        : !state.incIgv && item.gravado
+        : !state.incIgv && item.referenciaConIgv
             ? ultimo / (1 + igvRate)
             : ultimo;
     state = state.copyWith(items: [
@@ -194,17 +296,29 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
     return null;
   }
 
-  void setCantidad(int index, double cantidad) {
+  void _cambiar(int index, PurchaseFormItem Function(PurchaseFormItem) cambio) {
     final list = [...state.items];
-    list[index] = list[index].copyWith(cantidad: cantidad);
+    list[index] = cambio(list[index]);
     state = state.copyWith(items: list);
   }
 
-  void setPrecio(int index, double precio) {
-    final list = [...state.items];
-    list[index] = list[index].copyWith(precioCompra: precio);
-    state = state.copyWith(items: list);
-  }
+  void setCantidad(int index, double cantidad) =>
+      _cambiar(index, (it) => it.copyWith(cantidad: cantidad));
+
+  void setPrecio(int index, double precio) =>
+      _cambiar(index, (it) => it.copyWith(precioCompra: precio));
+
+  void setAfectacion(int index, String afectacion) =>
+      _cambiar(index, (it) => it.copyWith(afectacion: afectacion));
+
+  void setBonificada(int index, double cantidad) =>
+      _cambiar(index, (it) => it.copyWith(cantidadBonificada: cantidad));
+
+  void setDescuento(int index, double monto) =>
+      _cambiar(index, (it) => it.copyWith(descuento: monto));
+
+  void setLotes(int index, List<LoteCompra> lotes) =>
+      _cambiar(index, (it) => it.copyWith(lotes: lotes));
 
   void removeAt(int index) {
     final list = [...state.items]..removeAt(index);
@@ -234,6 +348,8 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
         final monedaProducto = monedaDeProducto(it.product, porDefecto: codigoMoneda);
         double aProducto(double monto) =>
             convertirMoneda(monto, codigoMoneda, monedaProducto, monedas);
+        final montoBase = it.montoBase(state.incIgv, igvRate);
+        final descuento = it.onerosa ? it.descuento : 0.0;
         return PurchaseDetail(
           producto: Product(
             id: it.product.id,
@@ -242,7 +358,8 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
             factor: it.product.factor ?? 1,
             precioCompra: aProducto(precioConIgv),
             precioCompraNeto: aProducto(precioNeto),
-            precioCompraIncImp: true,
+            // Como la web: la compra conserva cómo guarda el producto su costo.
+            precioCompraIncImp: it.product.precioCompraIncImp ?? true,
             monedaReferencial: codigoMoneda,
             precioCompraReferencial: precioConIgv,
             // El backend calcula totalCompra filtrando por tipoAfectacion y
@@ -255,12 +372,34 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
           factor: it.product.factor ?? 1,
           precioCompra: precioConIgv,
           precioCompraNeto: precioNeto,
-          importeTotal: it.cantidad * precioConIgv,
-          lotes: const [],
+          importeTotal: montoBase - descuento,
+          // Como la web (flujo nuevo): la afectación va en la línea y no cambia la del catálogo.
+          afectacionCompra: it.afectacion,
+          tasaIgvCompra: igvRate,
+          cantidadBonificada: it.cantidadBonificada > 0 ? it.cantidadBonificada : null,
+          montoBase: descuento > 0 ? montoBase : null,
+          montoDescuento: descuento > 0 ? descuento : null,
+          porcentajeDescuento:
+              descuento > 0 && montoBase > 0 ? descuento / montoBase : null,
+          codigoDescuento: descuento > 0 ? '00' : null,
+          lotes: [
+            for (final lote in it.lotes)
+              BatchProductPurchase(
+                cantidad: lote.cantidad,
+                lote: BatchProduct(
+                  tipoLote: it.product.tipoLote,
+                  serie: lote.serie,
+                  cantidad: lote.cantidad,
+                  fechaVencimiento: lote.fechaVencimiento,
+                  precioCompra: aProducto(precioConIgv),
+                ),
+              ),
+          ],
         );
       }).toList();
 
       final esContado = state.tipoCompra == 'CONTADO';
+      final descuentoPorItem = state.descuentoPorItem();
       final purchase = Purchase(
         tipoComprobante: state.tipoComprobante,
         comprobante:
@@ -304,6 +443,12 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
                 ),
               ],
         items: items,
+        // Como la web: los descuentos por ítem se resumen en la cabecera.
+        montoBase: descuentoPorItem > 0
+            ? state.items.fold<double>(0.0, (s, it) => s + it.montoBase(state.incIgv, igvRate))
+            : null,
+        montoDescuento: descuentoPorItem > 0 ? descuentoPorItem : null,
+        descuentoPorItem: descuentoPorItem > 0 ? descuentoPorItem : null,
       );
 
       await _repo.savePurchase(purchase);
