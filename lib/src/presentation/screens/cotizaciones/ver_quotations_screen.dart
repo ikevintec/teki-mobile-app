@@ -1,10 +1,10 @@
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/presentation/screens/cotizaciones/quotation_navigation.dart';
 import 'package:teki_app/src/presentation/screens/dashboard/navigation/dashboard_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import 'package:teki_app/src/presentation/screens/comprobantes/widgets/calendar_filter.dart';
 import 'package:teki_app/src/presentation/screens/cotizaciones/list_quotations.dart';
 import 'package:teki_app/src/presentation/screens/cotizaciones/widgets/quotation_clean_filters_button.dart';
 import 'package:teki_app/src/presentation/screens/cotizaciones/widgets/quotation_filter_actions.dart';
@@ -34,14 +34,21 @@ class _VerQuotationsScreenState extends ConsumerState<VerQuotationsScreen> {
     }
   }
 
-  void _handleDateRangeChanged(DateTimeRange range) {
+  PeriodoFiltro _periodo =
+      PeriodoFiltro.mes(DateTime.now().year, DateTime.now().month);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _handleDateRangeChanged(_periodo));
+  }
+
+  void _handleDateRangeChanged(PeriodoFiltro periodo) {
+    setState(() => _periodo = periodo);
     final provider = ref.read(quotationListProvider.notifier);
-    final desde = DateFormat('dd-MM-yyyy H:mm:ss').format(
-      DateTime(range.start.year, range.start.month, range.start.day, 0, 0, 0),
-    );
-    final hasta = DateFormat('dd-MM-yyyy H:mm:ss').format(
-      DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59),
-    );
+    final desde = DateFormat('dd-MM-yyyy H:mm:ss').format(periodo.desde);
+    final hasta = DateFormat('dd-MM-yyyy H:mm:ss').format(periodo.hastaFinDia);
     provider.loadFirstPage(desde: desde, hasta: hasta);
   }
 
@@ -75,7 +82,10 @@ class _VerQuotationsScreenState extends ConsumerState<VerQuotationsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 8.0),
-            child: CustomDatePicker(onDateSelected: _handleDateRangeChanged),
+            child: FiltroPeriodoChips(
+              valor: _periodo,
+              onChanged: _handleDateRangeChanged,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),

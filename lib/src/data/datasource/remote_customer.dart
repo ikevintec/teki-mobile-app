@@ -1,5 +1,6 @@
 import 'package:teki_app/src/utils/network_error.dart';
 import 'package:dio/dio.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/data/models/teki_model/customer.dart';
 import 'package:teki_app/src/data/models/response/customer.dart';
 import 'package:teki_app/src/domain/datasource/customer_datasource.dart';
@@ -35,7 +36,12 @@ class RemoteCustomers extends CustomersDatasource {
   @override
   Future<CustomerResponse> getCustomers(Map<String, dynamic> params) async {
     try {
-      final response = await dio.get('/customers', queryParameters: params);
+      // Sin emojis en el filtro: el backend responde 500 si los recibe.
+      final filtro = params['filtro'];
+      final response = await dio.get('/customers', queryParameters: {
+        ...params,
+        if (filtro is String) 'filtro': quitarEmojis(filtro),
+      });
       final data = response.data;
 
       if (data is List) {
@@ -124,7 +130,7 @@ class RemoteCustomers extends CustomersDatasource {
     try {
       final response = await dio.get('/customers', queryParameters: {
         'paginacion': false,
-        'filtro': query,
+        'filtro': quitarEmojis(query),
         'limit': 20,
         'tipoDocumento': ['6', '1', '4', '0', '7', 'A']
       });

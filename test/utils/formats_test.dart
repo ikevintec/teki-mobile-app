@@ -113,4 +113,11 @@ void main() {
       expect(mismaCantidad(0.1 + 0.2, 0.3), isTrue);
     });
   });
+
+  test('quitarEmojis deja el texto buscable sin emojis', () {
+    expect(quitarEmojis('Juan 😀 Pérez'), 'Juan Pérez');
+    expect(quitarEmojis('❤️ Ñandú 👍🏽'), 'Ñandú');
+    expect(quitarEmojis('20123456789'), '20123456789');
+    expect(quitarEmojis('👨‍👩‍👧'), '');
+  });
 }

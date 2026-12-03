@@ -119,3 +119,11 @@ String formatTipoDocumento(String tipo) {
   );
   return item['label'] ?? '';
 }
+
+final _emojis = RegExp(
+    r'[\u{10000}-\u{10FFFF}\u{2600}-\u{27BF}\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]',
+    unicode: true);
+
+/// Quita emojis de un texto de búsqueda: el backend responde 500 si los recibe.
+String quitarEmojis(String texto) =>
+    texto.replaceAll(_emojis, '').replaceAll(RegExp(r'\s+'), ' ').trim();

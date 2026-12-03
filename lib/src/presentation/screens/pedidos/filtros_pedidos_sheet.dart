@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:teki_app/src/domain/distribuidor/filtros_pedidos.dart';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'pedidos_style.dart';
 
 const estadosFiltroPedido = <String, String>{
@@ -43,37 +43,6 @@ class _FiltrosPedidosSheetState extends State<FiltrosPedidosSheet> {
     _serie.dispose();
     _numero.dispose();
     super.dispose();
-  }
-
-  void _periodo(int? dias) {
-    final ahora = DateUtils.dateOnly(DateTime.now());
-    setState(() {
-      _hasta = dias == null ? null : ahora;
-      _desde = dias == null ? null : ahora.subtract(Duration(days: dias - 1));
-    });
-  }
-
-  Future<void> _fecha(bool inicio) async {
-    final valor = await showDatePicker(
-      context: context,
-      initialDate:
-          (inicio ? _desde : _hasta) ?? DateUtils.dateOnly(DateTime.now()),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      helpText: inicio ? 'Emisión desde' : 'Emisión hasta',
-      cancelText: 'Cancelar',
-      confirmText: 'Elegir',
-    );
-    if (!mounted || valor == null) return;
-    setState(() {
-      if (inicio) {
-        _desde = valor;
-        _hasta ??= valor;
-      } else {
-        _hasta = valor;
-        _desde ??= valor;
-      }
-    });
   }
 
   @override
@@ -141,65 +110,21 @@ class _FiltrosPedidosSheetState extends State<FiltrosPedidosSheet> {
                 const SizedBox(height: 20),
                 const Text('Fecha de emisión'),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final p in [
-                      (1, 'Hoy'),
-                      (7, 'Últimos 7 días'),
-                      (30, 'Últimos 30 días'),
-                      (null, 'Todas las fechas'),
-                    ])
-                      ChoiceChip(
-                        label: Text(p.$2),
-                        selected: p.$1 == null
-                            ? _desde == null && _hasta == null
-                            : DateUtils.isSameDay(_hasta, DateTime.now()) &&
-                                  DateUtils.isSameDay(
-                                    _desde,
-                                    DateTime.now().subtract(
-                                      Duration(days: p.$1! - 1),
-                                    ),
-                                  ),
-                        onSelected: (_) => _periodo(p.$1),
-                      ),
-                  ],
+                // Mismo filtro de periodo que el resto de la app.
+                FiltroPeriodoChips(
+                  padding: EdgeInsets.zero,
+                  valor: _desde != null && _hasta != null
+                      ? PeriodoFiltro(_desde!, _hasta!)
+                      : null,
+                  onChanged: (periodo) => setState(() {
+                    _desde = periodo.desde;
+                    _hasta = periodo.hasta;
+                  }),
+                  onTodas: () => setState(() {
+                    _desde = null;
+                    _hasta = null;
+                  }),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _fecha(true),
-                      icon: const Icon(Icons.calendar_today_outlined),
-                      label: Text(
-                        _desde == null
-                            ? 'Desde'
-                            : 'Desde ${DateFormat('dd/MM/yyyy').format(_desde!)}',
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _fecha(false),
-                      icon: const Icon(Icons.calendar_today_outlined),
-                      label: Text(
-                        _hasta == null
-                            ? 'Hasta'
-                            : 'Hasta ${DateFormat('dd/MM/yyyy').format(_hasta!)}',
-                      ),
-                    ),
-                  ],
-                ),
-                if (_desde != null &&
-                    _hasta != null &&
-                    _desde!.isAfter(_hasta!))
-                  Text(
-                    'La fecha desde debe ser anterior o igual a la fecha hasta.',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
                 const SizedBox(height: 20),
                 TextFormField(
                   controller: _serie,

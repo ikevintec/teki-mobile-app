@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/utils/formats.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
@@ -8,7 +9,6 @@ import 'package:intl/intl.dart';
 import 'package:teki_app/src/data/models/teki_model/totales_comprobantes.dart';
 import 'package:teki_app/src/data/models/teki_model/totales_forma_pagos.dart';
 import 'package:teki_app/src/presentation/screens/comprobantes/list_comprobantes.dart';
-import 'package:teki_app/src/presentation/screens/comprobantes/widgets/calendar_filter.dart';
 import 'package:teki_app/src/presentation/screens/comprobantes/widgets/filter_actions.dart';
 import 'package:teki_app/src/presentation/screens/comprobantes/widgets/clean_filters_button.dart';
 
@@ -31,9 +31,14 @@ class VerComprobanteScreen extends ConsumerStatefulWidget {
 }
 
 class _VerComprobanteScreenState extends ConsumerState<VerComprobanteScreen> {
+  PeriodoFiltro _periodo =
+      PeriodoFiltro.mes(DateTime.now().year, DateTime.now().month);
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _handleDateRangeChanged(_periodo));
     // Carga la lista de vendedores una sola vez al entrar a la pantalla, solo
     // si el usuario tiene permiso para ver todos los vendedores. loadOnce()
     // ignora llamadas posteriores, por lo que no se repite al recargar la
@@ -58,12 +63,11 @@ class _VerComprobanteScreenState extends ConsumerState<VerComprobanteScreen> {
     }
   }
 
-  void _handleDateRangeChanged(DateTimeRange range) {
+  void _handleDateRangeChanged(PeriodoFiltro periodo) {
+    setState(() => _periodo = periodo);
     final provider = ref.read(comprobantesSaleProvider.notifier);
-    final desde = DateFormat('dd-MM-yyyy H:mm:ss').format(DateTime(
-        range.start.year, range.start.month, range.start.day, 0, 0, 0));
-    final hasta = DateFormat('dd-MM-yyyy H:mm:ss').format(
-        DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59));
+    final desde = DateFormat('dd-MM-yyyy H:mm:ss').format(periodo.desde);
+    final hasta = DateFormat('dd-MM-yyyy H:mm:ss').format(periodo.hastaFinDia);
     provider.loadFirstPage(desde: desde, hasta: hasta);
   }
 
@@ -96,11 +100,9 @@ class _VerComprobanteScreenState extends ConsumerState<VerComprobanteScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only( top: 8.0),
-            child: CustomDatePicker(
-              onDateSelected: (range) {
-                debugPrint("Selected range: ${range.start} - ${range.end}");
-                _handleDateRangeChanged(range);
-              },
+            child: FiltroPeriodoChips(
+              valor: _periodo,
+              onChanged: _handleDateRangeChanged,
             ),
           ),
           Padding(

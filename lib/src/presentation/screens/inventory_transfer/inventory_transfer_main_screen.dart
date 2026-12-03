@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/data/models/teki_model/inventory_transfer.dart';
 import 'package:teki_app/src/presentation/screens/inventory_transfer/widgets/direct_inventory_transfer_sheet.dart';
 import 'package:teki_app/src/presentation/screens/inventory_transfer/widgets/inventory_transfer_summary_sheet.dart';
@@ -23,20 +24,12 @@ class InventoryTransferMainScreen extends ConsumerStatefulWidget {
 class _InventoryTransferMainScreenState
     extends ConsumerState<InventoryTransferMainScreen> {
   final ScrollController _scrollController = ScrollController();
-  late DateTime _fromDate;
-  late DateTime _toDate;
-  late final TextEditingController _fromDateController;
-  late final TextEditingController _toDateController;
+  PeriodoFiltro _periodo =
+      PeriodoFiltro.mes(DateTime.now().year, DateTime.now().month);
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _fromDate = DateTime(now.year, now.month, 1);
-    _toDate = DateTime(now.year, now.month + 1, 0);
-    _fromDateController = TextEditingController();
-    _toDateController = TextEditingController();
-    _syncDateControllers();
     _scrollController.addListener(_onScroll);
     Future.microtask(_refresh);
   }
@@ -46,8 +39,6 @@ class _InventoryTransferMainScreenState
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
-    _fromDateController.dispose();
-    _toDateController.dispose();
     super.dispose();
   }
 
@@ -65,7 +56,7 @@ class _InventoryTransferMainScreenState
   Future<void> _refreshForOffice(int officeId) async {
     await ref
         .read(inventoryTransferProvider.notifier)
-        .refresh(officeId, desde: _fromDate, hasta: _toDate);
+        .refresh(officeId, desde: _periodo.desde, hasta: _periodo.hasta);
   }
 
   void _onScroll() {
@@ -79,68 +70,6 @@ class _InventoryTransferMainScreenState
     final completed = await DirectInventoryTransferSheet.show(context);
     if (completed && mounted) await _refresh();
   }
-
-  void _syncDateControllers() {
-    final format = DateFormat('dd/MM/yyyy');
-    _fromDateController.text = format.format(_fromDate);
-    _toDateController.text = format.format(_toDate);
-  }
-
-  Future<void> _selectFromDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _fromDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100, 12, 31),
-      helpText: 'Seleccionar fecha desde',
-      cancelText: 'Cancelar',
-      confirmText: 'Aceptar',
-    );
-    if (picked == null || !mounted || _isSameDay(picked, _fromDate)) return;
-
-    setState(() {
-      _fromDate = _dateOnly(picked);
-      if (_toDate.isBefore(_fromDate)) {
-        _toDate = _fromDate;
-      }
-      _syncDateControllers();
-    });
-    await _refresh();
-  }
-
-  Future<void> _selectToDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _toDate.isBefore(_fromDate) ? _fromDate : _toDate,
-      firstDate: _fromDate,
-      lastDate: DateTime(2100, 12, 31),
-      helpText: 'Seleccionar fecha hasta',
-      cancelText: 'Cancelar',
-      confirmText: 'Aceptar',
-    );
-    if (picked == null || !mounted || _isSameDay(picked, _toDate)) return;
-
-    final normalized = _dateOnly(picked);
-    if (normalized.isBefore(_fromDate)) {
-      warningNotification(
-        'La fecha hasta debe ser mayor o igual que la fecha desde',
-      );
-      return;
-    }
-    setState(() {
-      _toDate = normalized;
-      _syncDateControllers();
-    });
-    await _refresh();
-  }
-
-  DateTime _dateOnly(DateTime date) =>
-      DateTime(date.year, date.month, date.day);
-
-  bool _isSameDay(DateTime first, DateTime second) =>
-      first.year == second.year &&
-      first.month == second.month &&
-      first.day == second.day;
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +92,16 @@ class _InventoryTransferMainScreenState
       ),
       body: Column(
         children: [
-          _buildDateFilters(),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: FiltroPeriodoChips(
+              valor: _periodo,
+              onChanged: (periodo) {
+                setState(() => _periodo = periodo);
+                _refresh();
+              },
+            ),
+          ),
           Expanded(
             child: RefreshIndicator(
               color: ColorSchema.primaryColor,
@@ -182,44 +120,6 @@ class _InventoryTransferMainScreenState
           'Traslado r\u00e1pido',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
-      ),
-    );
-  }
-
-  Widget _buildDateFilters() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _DateFilterInput(
-              label: 'Desde',
-              controller: _fromDateController,
-              onTap: _selectFromDate,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _DateFilterInput(
-              label: 'Hasta',
-              controller: _toDateController,
-              onTap: _selectToDate,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -342,59 +242,6 @@ class _InventoryTransferMainScreenState
           onTap: () => InventoryTransferSummarySheet.show(context, transfer),
         );
       },
-    );
-  }
-}
-
-class _DateFilterInput extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final VoidCallback onTap;
-
-  const _DateFilterInput({
-    required this.label,
-    required this.controller,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      readOnly: true,
-      onTap: onTap,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-      decoration: InputDecoration(
-        labelText: label,
-        suffixIcon: IconButton(
-          tooltip: 'Seleccionar $label',
-          onPressed: onTap,
-          icon: const Icon(
-            Icons.calendar_month_outlined,
-            size: 20,
-            color: ColorSchema.primaryColor,
-          ),
-        ),
-        filled: true,
-        fillColor: const Color(0xFFF8F9FC),
-        isDense: true,
-        contentPadding: const EdgeInsets.fromLTRB(12, 13, 4, 13),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(
-            color: ColorSchema.primaryColor,
-            width: 1.4,
-          ),
-        ),
-      ),
     );
   }
 }

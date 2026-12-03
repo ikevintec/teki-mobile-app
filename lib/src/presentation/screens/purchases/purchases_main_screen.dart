@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/presentation/widgets/floating_action_button/custom_floating_action_button.dart';
 
 import 'package:flutter/material.dart';
@@ -27,11 +28,6 @@ class _PurchasesMainScreenState extends ConsumerState<PurchasesMainScreen> {
 
   static final _fmtFecha = DateFormat('dd/MM/yy HH:mm', 'es_PE');
   static final _fmtMonto = NumberFormat('#,##0.00', 'en_US');
-  static const _meses = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -118,38 +114,6 @@ class _PurchasesMainScreenState extends ConsumerState<PurchasesMainScreen> {
     }
   }
 
-  Future<void> _pickMes() async {
-    final state = ref.read(purchasesListProvider);
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (var m = 1; m <= 12; m++)
-              ListTile(
-                dense: true,
-                title: Text(_meses[m - 1]),
-                trailing: m == state.mes
-                    ? const Icon(Icons.check, color: ColorSchema.primaryColor)
-                    : null,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ref
-                      .read(purchasesListProvider.notifier)
-                      .setMes(m, DateTime.now().year);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(purchasesListProvider);
@@ -189,29 +153,13 @@ class _PurchasesMainScreenState extends ConsumerState<PurchasesMainScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: _pickMes,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(_meses[state.mes - 1].substring(0, 3),
-                            style: const TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600)),
-                        const Icon(Icons.arrow_drop_down, size: 18),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
+          ),
+          const SizedBox(height: 6),
+          FiltroPeriodoChips(
+            valor: state.periodo,
+            onChanged: ref.read(purchasesListProvider.notifier).setPeriodo,
           ),
           Expanded(
             child: RefreshIndicator(
