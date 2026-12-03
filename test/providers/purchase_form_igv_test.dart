@@ -240,9 +240,9 @@ void main() {
           .errorItems(_igv), contains('cantidad'));
     });
 
-    test('la línea gratuita puede ir con precio 0 pero una onerosa no', () {
+    test('toda línea necesita precio: la gratuita, su valor referencial', () {
       expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 0).copyWith(afectacion: '31')])
-          .errorItems(_igv), isNull);
+          .errorItems(_igv), contains('valor referencial'));
       expect(PurchaseFormState(fecha: DateTime(2026), items: [_linea('10', 0)])
           .errorItems(_igv), contains('precio'));
     });

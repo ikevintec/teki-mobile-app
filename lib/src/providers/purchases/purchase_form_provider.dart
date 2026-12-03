@@ -227,8 +227,12 @@ class PurchaseFormState {
     for (final it in items) {
       final nombre = it.product.nombre ?? 'un producto';
       if (it.cantidad <= 0) return 'Ingresa la cantidad de $nombre';
-      if (it.onerosa && it.precioCompra <= 0) {
-        return 'Ingresa el precio de compra de $nombre';
+      // Una gratuita también lleva su valor referencial: el backend lo usa para
+      // repartir el costo de la bonificación.
+      if (it.precioCompra <= 0) {
+        return it.onerosa
+            ? 'Ingresa el precio de compra de $nombre'
+            : 'Ingresa el valor referencial de $nombre';
       }
       if (it.descuento < 0 || it.descuento > it.montoBase(incIgv, igvRate) + 0.0001) {
         return 'El descuento de $nombre supera su importe';
