@@ -74,16 +74,14 @@ TicketDetail getTicketDetail({
   );
 }
 
-/// Precios elegidos/pactados y retornables manuales conservan su importe.
+/// Todo precio manual o pactado conserva su importe al cambiar cantidad.
 /// El mayoreo tradicional conserva su selección automática por cantidad.
 bool conservaPrecioAlCambiarCantidad(TicketDetail linea, SesionState sesion,
     {bool isPedido = false, bool isQuotation = false}) =>
     linea.esBonificacion == true ||
+    linea.precioManual ||
     (linea.tipoComercialId != null &&
-        ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio)) ||
-    (linea.precioManual &&
-        (isPedido || manejaEnvaseRetornable(linea.producto, sesion,
-            isQuotation: isQuotation)));
+        ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio));
 
 TicketDetail changeQtyTicketDetail({
   required TicketDetail ticketDetail,
