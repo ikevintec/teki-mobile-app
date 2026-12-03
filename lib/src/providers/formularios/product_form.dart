@@ -404,8 +404,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         unidadAlternativa: product.unidadAlternativa ?? state.unidades[0],
         moneda: product.moneda ?? 'PEN',
         factor: factor,
-        // NULL heredado se interpreta como false, como la venta; el PUT omite el flag.
-        igv: product.igv ?? false,
+        igv: product.igv ?? true,
         tipoAfectacion: (product.tipoAfectacion ?? '').isEmpty ? '10' : product.tipoAfectacion!,
         validacionLote: product.validacionLote ?? false,
         tipoLote: product.tipoLote ?? 'Lote',
@@ -539,7 +538,8 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
 
   /// Como la web: un gravado cuyo precio incluye IGV guarda el neto sin IGV; los demás, el mismo precio.
   double precioNetoDeVenta(double precio) {
-    final llevaIgv = state.tipoAfectacion == '10' && state.igv;
+    final flagVenta = state.product.id == null ? state.igv : state.product.igv;
+    final llevaIgv = state.tipoAfectacion == '10' && flagVenta == true;
     if (!llevaIgv) return precio;
     final tasa = ref.read(sesionProvider).config?.igv ?? 0.18;
     return precio / (1.0 + tasa);

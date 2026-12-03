@@ -87,6 +87,15 @@ void main() {
     expect(form.state.product.igv, isNull);
   });
 
+  test('el flag NULL de venta no cambia el formato previo del costo al recalcular factor', () {
+    form.loadDataFromProduct(Product(id: 7, nombre: 'Anterior', tipoAfectacion: '10',
+      precioCompraIncImp: true, precioCompra: 118, precioCompraNeto: 100), [], _unidades);
+    form.setFactor(2);
+    expect(form.state.precioCompra, 118);
+    expect(form.state.precioCompraNeto, closeTo(100, 1e-8));
+    expect(form.state.product.igv, isNull);
+  });
+
   test('gravado con precio sin impuestos: el campo editable es el neto y recalcular no duplica el IGV', () {
     form.loadDataFromProduct(
         Product(nombre: 'G', tipoAfectacion: '10', igv: true, precioCompraIncImp: false, precioCompra: 118, precioCompraNeto: 100),
