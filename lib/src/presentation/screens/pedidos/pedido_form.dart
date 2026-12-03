@@ -50,6 +50,7 @@ class _PedidoFormState extends ConsumerState<PedidoForm> {
   /// Productos que aún se están agregando (el buscador puede cerrarse antes).
   int _agregando = 0;
   bool _verObservacion = false;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _deshacer;
 
   /// Solo errores de carga: quedan arriba con Reintentar. El resto va en [_avisar].
   String? _error;
@@ -144,6 +145,8 @@ class _PedidoFormState extends ConsumerState<PedidoForm> {
 
   @override
   void dispose() {
+    // El "Deshacer" solo sirve dentro del pedido: no lo deja en otra pantalla.
+    _deshacer?.close();
     _observacion.dispose();
     super.dispose();
   }
@@ -717,6 +720,37 @@ class _PedidoFormState extends ConsumerState<PedidoForm> {
     );
   }
 
+  void _quitarLinea(int i, TicketDetail l) {
+    ref.read(productSaleProvider.notifier).removeProductSale(i);
+    _sucio = true;
+    final mensajero = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final aviso = _deshacer = mensajero.showSnackBar(
+      SnackBar(
+        content: Text('Se quitó ${l.descripcion ?? 'el producto'}'),
+        action: SnackBarAction(
+          label: 'Deshacer',
+          onPressed: () {
+            if (!mounted || _guardando || _incierto) return;
+            ref.read(productSaleProvider.notifier).restoreProductSale(i, l);
+          },
+        ),
+      ),
+    );
+    // Ya cerrado, close() ocultaría el aviso que esté en pantalla.
+    aviso.closed.whenComplete(() {
+      if (identical(_deshacer, aviso)) _deshacer = null;
+    });
+  }
+
+  /// Pedido nuevo sin nada que guardar como borrador: salir no pierde nada.
+  bool get _sinNada =>
+      widget.pedido == null &&
+      _revisionBorrador == 0 &&
+      ref.read(customerSaleProvider).customer.id == null &&
+      ref.read(productSaleProvider).productsSales.isEmpty &&
+      _observacion.text.trim().isEmpty &&
+      _entrega == null;
+
   Widget _linea(int i, TicketDetail l, TicketProvider ticket) {
     final regalo = l.esBonificacion == true;
     final bloqueado = _guardando || _incierto;
@@ -755,12 +789,7 @@ class _PedidoFormState extends ConsumerState<PedidoForm> {
                     tooltip: 'Quitar producto',
                     visualDensity: VisualDensity.compact,
                     iconSize: 20,
-                    onPressed: bloqueado
-                        ? null
-                        : () {
-                            carrito.removeProductSale(i);
-                            _sucio = true;
-                          },
+                    onPressed: bloqueado ? null : () => _quitarLinea(i, l),
                     icon: const Icon(Icons.close),
                   ),
                 ],
@@ -861,7 +890,7 @@ class _PedidoFormState extends ConsumerState<PedidoForm> {
       );
     }
     return PopScope(
-      canPop: !_guardando && (!_sucio || _incierto),
+      canPop: !_guardando && (!_sucio || _incierto || _sinNada),
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop || _guardando) return;
         final salir = await showDialog<bool>(

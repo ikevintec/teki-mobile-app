@@ -144,6 +144,7 @@ class _PaymentWidgetState extends ConsumerState<PaymentWidget>
         _loadExistingPaymentData(ticket);
       } else {
         diasCredito.text = "30";
+        _preseleccionarEfectivo();
       }
 
       setState(() {});
@@ -281,6 +282,15 @@ class _PaymentWidgetState extends ConsumerState<PaymentWidget>
       _paymentEntries
           .add(PaymentEntry(method: method, initialAmount: _remaining));
     });
+  }
+
+  /// Venta nueva: arranca con efectivo por el total, que es el caso más común.
+  void _preseleccionarEfectivo() {
+    if (total <= 0) return;
+    final efectivo = getFilteredPaymentMethods()
+        .where((p) => (p.formaPago ?? '').toUpperCase() == 'EFECTIVO')
+        .firstOrNull;
+    if (efectivo != null) _addPayment(efectivo);
   }
 
   void _removePayment(int index) {
