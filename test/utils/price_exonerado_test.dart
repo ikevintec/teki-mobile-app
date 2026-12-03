@@ -25,4 +25,12 @@ void main() {
     expect(getPriceProduct(_producto('20', false), pv, {'igv': 0.18}), 10);
     expect(getPriceProduct(_producto('10', false), pv, {'igv': 0.18}), closeTo(11.8, 1e-9));
   });
+
+  test('esGravado: vacío o 10 es gravado; exonerado e inafecto no', () {
+    expect(esGravado(null), isTrue);
+    expect(esGravado(''), isTrue);
+    expect(esGravado('10'), isTrue);
+    expect(esGravado('20'), isFalse);
+    expect(esGravado('30'), isFalse);
+  });
 }

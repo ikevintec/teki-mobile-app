@@ -132,7 +132,7 @@ class _LotesCompraSheetState extends State<LotesCompraSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final completo = _faltante.abs() < 0.0001;
+    final completo = _faltante == 0;
     return Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),

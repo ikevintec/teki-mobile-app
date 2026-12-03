@@ -38,7 +38,9 @@ class _VerComprobanteScreenState extends ConsumerState<VerComprobanteScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance
-        .addPostFrameCallback((_) => _handleDateRangeChanged(_periodo));
+        .addPostFrameCallback((_) {
+      if (mounted) _handleDateRangeChanged(_periodo);
+    });
     // Carga la lista de vendedores una sola vez al entrar a la pantalla, solo
     // si el usuario tiene permiso para ver todos los vendedores. loadOnce()
     // ignora llamadas posteriores, por lo que no se repite al recargar la

@@ -6,11 +6,11 @@ import 'package:teki_app/src/data/models/teki_model/product_price.dart';
 
 /// Un precio guardado sin IGV (flag igv en No o vacío) recibe el IGV al vender, pero
 /// solo si el producto es gravado: un exonerado o inafecto no lleva IGV.
-bool sumaIgvEnVenta(Product product) {
-  final afectacion = product.tipoAfectacion;
-  final gravado = afectacion == null || afectacion.isEmpty || afectacion == '10';
-  return gravado && product.igv != true;
-}
+bool sumaIgvEnVenta(Product product) => esGravado(product.tipoAfectacion) && product.igv != true;
+
+/// Gravado oneroso ('10'); vacío o nulo cuenta como gravado, como en la web.
+bool esGravado(String? afectacion) =>
+    afectacion == null || afectacion.isEmpty || afectacion == '10';
 
 double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>? ops) {
     ops ??= {};

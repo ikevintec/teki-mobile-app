@@ -51,7 +51,9 @@ class FiltroPeriodoChips extends StatelessWidget {
       lastDate: hoy,
       initialDateRange: actual == null
           ? null
-          : DateTimeRange(start: actual.desde, end: actual.hasta),
+          : DateTimeRange(
+              start: actual.desde.isAfter(hoy) ? hoy : actual.desde,
+              end: actual.hasta.isAfter(hoy) ? hoy : actual.hasta),
       helpText: 'Elige el rango de fechas',
       saveText: 'Aplicar',
     );
@@ -68,7 +70,7 @@ class FiltroPeriodoChips extends StatelessWidget {
           final mes = DateTime(hoy.year, hoy.month - i);
           return (
             i == 0 ? 'Este mes' : _nombreMes(mes.year, mes.month, hoy),
-            PeriodoFiltro.mes(mes.year, mes.month, hoy),
+            PeriodoFiltro.mes(mes.year, mes.month),
           );
         }(),
     ];

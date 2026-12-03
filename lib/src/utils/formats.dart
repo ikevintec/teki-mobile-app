@@ -121,7 +121,10 @@ String formatTipoDocumento(String tipo) {
 }
 
 final _emojis = RegExp(
-    r'[\u{10000}-\u{10FFFF}\u{2600}-\u{27BF}\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]',
+    // Keycaps (1️⃣, #️⃣) primero, para no dejar el dígito suelto.
+    r'[0-9#*]\u{FE0F}?\u{20E3}|'
+    r'[\u{10000}-\u{10FFFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}'
+    r'\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]',
     unicode: true);
 
 /// Quita emojis de un texto de búsqueda: el backend responde 500 si los recibe.

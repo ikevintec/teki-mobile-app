@@ -119,5 +119,7 @@ void main() {
     expect(quitarEmojis('❤️ Ñandú 👍🏽'), 'Ñandú');
     expect(quitarEmojis('20123456789'), '20123456789');
     expect(quitarEmojis('👨‍👩‍👧'), '');
+    expect(quitarEmojis('1️⃣ Ana ⭐ ⌚'), 'Ana');
+    expect(quitarEmojis('Mesa 12 #3'), 'Mesa 12 #3');
   });
 }

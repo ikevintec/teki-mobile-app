@@ -41,7 +41,9 @@ class _VerQuotationsScreenState extends ConsumerState<VerQuotationsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance
-        .addPostFrameCallback((_) => _handleDateRangeChanged(_periodo));
+        .addPostFrameCallback((_) {
+      if (mounted) _handleDateRangeChanged(_periodo);
+    });
   }
 
   void _handleDateRangeChanged(PeriodoFiltro periodo) {

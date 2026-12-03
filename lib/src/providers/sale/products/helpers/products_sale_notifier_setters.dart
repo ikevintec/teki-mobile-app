@@ -652,9 +652,11 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     // Como price.dart y la web: igv nulo también suma IGV, solo en un gravado.
     final sumaIgv = actual.producto != null && sumaIgvEnVenta(actual.producto!);
     final unitario = (precio.precio ?? 0) * (sumaIgv ? 1 + igv : 1);
+    // Un exonerado o inafecto no lleva IGV: su valor unitario es el mismo precio.
+    final gravado = esGravado(actual.producto?.tipoAfectacion);
     final lineas = [...state.productsSales];
     lineas[index] = actual.copyWith(precioVentaUnitario:unitario,
-      valorUnitario:unitario / (1 + igv), montoOriginal:unitario, precioManual:true,
+      valorUnitario:unitario / (gravado ? 1 + igv : 1), montoOriginal:unitario, precioManual:true,
       tipoComercialId:precio.tipoComercialId, tipoComercialNombre:tipo?['nombre'] as String?,
       tipoComercialCategoria:tipo?['categoria'] as String?,productoPrecioId:precio.id,
       precioReferencia:precio.precio,origenPrecio:'ACCIONES');

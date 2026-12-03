@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
+import 'package:teki_app/src/utils/price.dart';
 import 'package:teki_app/src/presentation/screens/product/sections/precios_compra_section.dart';
 import 'package:teki_app/src/presentation/widgets/text_field/dropdown_form_field_section.dart';
 import 'package:teki_app/src/presentation/widgets/text_field/text_field_section.dart';
@@ -130,7 +131,8 @@ bool precioVentaSinIgv(WidgetRef ref) {
   // Como la web (model.igv !== true): el flag en No o vacío hace que la venta sume IGV.
   // Un producto nuevo no tiene flag guardado y se crea con igv en Sí.
   final igvGuardado = form.product.id == null ? form.igv : form.product.igv;
-  return incluido && igvGuardado != true;
+  // Como sumaIgvEnVenta: un exonerado o inafecto nunca recibe IGV al vender.
+  return incluido && esGravado(form.tipoAfectacion) && igvGuardado != true;
 }
 
 class PriceEditBottomSheet extends HookConsumerWidget {
@@ -165,7 +167,7 @@ class PriceEditBottomSheet extends HookConsumerWidget {
       );
       if (confirmar != true) return;
     }
-    // El interceptor global muestra el error si el backend no lo permite.
+    // El datasource ya avisa al usuario si el backend no lo permite.
     try {
       await ref.read(productFormProvider.notifier).removePrice(index);
     } catch (e) {

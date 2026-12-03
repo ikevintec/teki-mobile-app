@@ -15,6 +15,7 @@ import 'package:teki_app/src/data/models/teki_model/sale_station.dart';
 import 'package:teki_app/src/data/models/teki_model/ticket_fee.dart';
 import 'package:teki_app/src/data/repositories/purchases_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/purchases_repository.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/utils/moneda.dart';
 
 const Object _noValue = Object();
@@ -215,9 +216,12 @@ class PurchaseFormState {
   double gratuito(double igvRate) =>
       items.fold(0.0, (s, it) => s + it.valorGratuito(incIgv, igvRate));
 
-  /// Suma de los descuentos por ítem.
-  double descuentoPorItem() =>
-      items.where((it) => it.onerosa).fold(0.0, (s, it) => s + it.descuento);
+  /// Suma de los descuentos por ítem, sin el ruido del punto flotante: el
+  /// backend la compara en BigDecimal con la suma exacta de cada línea.
+  double descuentoPorItem() {
+    final suma = items.where((it) => it.onerosa).fold(0.0, (s, it) => s + it.descuento);
+    return (suma * 1e6).round() / 1e6;
+  }
 
   double montoIgv(double igvRate) =>
       totalCompra(igvRate) - baseImponible(igvRate) - noGravado(igvRate);
@@ -234,12 +238,14 @@ class PurchaseFormState {
             ? 'Ingresa el precio de compra de $nombre'
             : 'Ingresa el valor referencial de $nombre';
       }
-      if (it.descuento < 0 || it.descuento > it.montoBase(incIgv, igvRate) + 0.0001) {
+      // Como el backend (BigDecimal): el descuento no puede pasar el importe; solo
+      // se tolera el ruido del punto flotante. Una gratuita no lleva descuento.
+      if (it.onerosa && (it.descuento < 0 || it.descuento > it.montoBase(incIgv, igvRate) + 1e-9)) {
         return 'El descuento de $nombre supera su importe';
       }
-      if (it.requiereLotes && (it.totalLotes - it.cantidadInventario).abs() > 0.0001) {
+      if (it.requiereLotes && !mismaCantidad(it.totalLotes, it.cantidadInventario)) {
         return '${it.product.tipoLote == 'SERIE' ? 'Las series' : 'Los lotes'} de $nombre '
-            'deben sumar ${it.cantidadInventario}';
+            'deben sumar ${formatCantidad(it.cantidadInventario)}';
       }
     }
     return null;
@@ -312,8 +318,12 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
   void setPrecio(int index, double precio) =>
       _cambiar(index, (it) => it.copyWith(precioCompra: precio));
 
-  void setAfectacion(int index, String afectacion) =>
-      _cambiar(index, (it) => it.copyWith(afectacion: afectacion));
+  void setAfectacion(int index, String afectacion) => _cambiar(index, (it) {
+        final cambiada = it.copyWith(afectacion: afectacion);
+        // Una gratuita no lleva descuento: si quedara, el campo se deshabilita y
+        // ya no se podría borrar.
+        return cambiada.onerosa ? cambiada : cambiada.copyWith(descuento: 0);
+      });
 
   void setBonificada(int index, double cantidad) =>
       _cambiar(index, (it) => it.copyWith(cantidadBonificada: cantidad));
@@ -395,7 +405,9 @@ class PurchaseFormNotifier extends StateNotifier<PurchaseFormState> {
                   serie: lote.serie,
                   cantidad: lote.cantidad,
                   fechaVencimiento: lote.fechaVencimiento,
-                  precioCompra: aProducto(precioConIgv),
+                  // Como la web: el lote guarda el costo por unidad de inventario.
+                  precioCompra: aProducto(precioConIgv) /
+                      ((it.product.factor ?? 0) > 0 ? it.product.factor! : 1),
                 ),
               ),
           ],

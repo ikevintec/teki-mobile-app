@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/response/purchase_response.dart';
+import 'package:teki_app/src/data/models/teki_model/batch_product.dart';
 import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/payment_method.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
@@ -92,7 +93,7 @@ void main() {
         ..setCantidad(0, 3)
         ..setBonificada(0, 1);
       expect(notifier.state.items.single.cantidadInventario, 4);
-      expect(notifier.state.errorItems(_igv), contains('deben sumar 4'));
+      expect(notifier.state.errorItems(_igv), endsWith('deben sumar 4'));
       notifier.setLotes(0, const [LoteCompra(serie: 'A', cantidad: 2.5), LoteCompra(serie: 'B', cantidad: 1.5)]);
       expect(notifier.state.errorItems(_igv), isNull);
     });
@@ -283,6 +284,13 @@ void main() {
       final fecha = DateTime(2026, 12, 2, 15, 3);
       expect(Purchase(fecha: fecha).toJson()['fecha'], fecha.toUtc().toIso8601String());
       expect((Purchase(fecha: fecha).toJson()['fecha'] as String).endsWith('Z'), isTrue);
+    });
+
+    test('el vencimiento del lote viaja en UTC para no restar un día en el servidor', () {
+      final vence = DateTime(2026, 12, 31);
+      final json = BatchProduct(serie: 'L1', fechaVencimiento: vence).toJson();
+      expect(json['fechaVencimiento'], vence.toUtc().toIso8601String());
+      expect((json['fechaVencimiento'] as String).endsWith('Z'), isTrue);
     });
   });
 }

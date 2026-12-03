@@ -17,6 +17,7 @@ import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/providers/products/products.dart';
 import 'package:teki_app/src/providers/purchases/purchase_form_provider.dart';
 import 'package:teki_app/src/utils/constants.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/utils/notifications.dart';
 import 'package:teki_app/src/utils/serie_numero.dart';
 
@@ -537,7 +538,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextFormField(
-                        key: ValueKey('descuento-$clave'),
+                        // Con la afectación en la clave, el campo se vacía al pasar a gratuita.
+                        key: ValueKey('descuento-$clave-${item.onerosa}'),
                         enabled: item.onerosa,
                         initialValue:
                             item.descuento > 0 ? item.descuento.toString() : '',
@@ -573,7 +575,7 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
 
   Widget _lotesRow(int index, PurchaseFormItem item) {
     final esSerie = item.product.tipoLote == 'SERIE';
-    final completo = (item.totalLotes - item.cantidadInventario).abs() < 0.0001;
+    final completo = mismaCantidad(item.totalLotes, item.cantidadInventario);
     return Padding(
       padding: const EdgeInsets.only(right: 6, top: 2),
       child: OutlinedButton.icon(

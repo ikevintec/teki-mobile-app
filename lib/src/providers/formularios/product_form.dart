@@ -300,20 +300,33 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
   /// Quita el precio. Uno ya guardado se da de baja en el backend, como la web:
   /// el PUT de /products conserva los precios comerciales que no llegan.
   Future<void> removePrice(int index) async {
-    if (state.preciosVenta.length <= 1 || index >= state.preciosVenta.length) {
+    if (_quitandoPrecio ||
+        state.preciosVenta.length <= 1 ||
+        index >= state.preciosVenta.length) {
       return;
     }
-    final id = state.preciosVenta[index].id;
-    if (id != null) await productsRepository.deleteProductPrice(id);
-    if (state.preciosVenta.length > 1) {
-      state = state.copyWith(
-        preciosVenta: [
-          ...state.preciosVenta.sublist(0, index),
-          ...state.preciosVenta.sublist(index + 1),
-        ],
-      );
+    final precio = state.preciosVenta[index];
+    final id = precio.id;
+    if (id != null) {
+      _quitandoPrecio = true;
+      try {
+        await productsRepository.deleteProductPrice(id);
+      } finally {
+        _quitandoPrecio = false;
+      }
     }
+    // Tras el await la lista pudo cambiar: se quita el mismo precio, no el índice.
+    final lista = state.preciosVenta;
+    final posicion = id != null
+        ? lista.indexWhere((p) => p.id == id)
+        : lista.indexWhere((p) => identical(p, precio));
+    if (posicion < 0 || lista.length <= 1) return;
+    state = state.copyWith(
+      preciosVenta: [...lista]..removeAt(posicion),
+    );
   }
+
+  bool _quitandoPrecio = false;
 
   void modifyPrecioVenta(int index,
       ProductPrice Function(ProductPrice) updateFn, bool modifyName) {

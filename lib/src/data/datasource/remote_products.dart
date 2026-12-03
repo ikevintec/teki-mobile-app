@@ -246,7 +246,12 @@ class RemoteProducts extends ProductsDatasource {
       if (e.message == 'SESSION_EXPIRED') {
         throw Exception('Sesión expirada');
       }
-      return Future.error(e.toString());
+      final resData = e.response?.data;
+      final mensaje = (resData is Map ? (resData['mensaje'] ?? resData['message']) : null) ??
+          e.message ??
+          NetworkMessages.unreachable;
+      errorNotification('No se pudo eliminar el precio: $mensaje');
+      return Future.error(mensaje);
     }
   }
 }
