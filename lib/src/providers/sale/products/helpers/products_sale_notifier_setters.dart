@@ -383,6 +383,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final esPedido = ref.read(ticketProvider).isPedido;
     final conserva = conservaPrecioAlCambiarCantidad(linea, sesion,
         isPedido: esPedido, isQuotation: _isQuotation);
+    if (conserva) return linea.copyWith(cantidad: cantidad);
     final actualizada = changeQtyTicketDetail(
       ticketDetail: linea,
       quantity: cantidad,
@@ -390,9 +391,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       isPedido: esPedido,
       isQuotation: _isQuotation,
     );
+    if (sesion.comercial?.activo == true &&
+        _conservaImporteDeTarifa(linea, actualizada.productoPrecioId, actualizada.precioReferencia)) {
+      return linea.copyWith(cantidad: cantidad);
+    }
     // Catálogo en moneda original: actualizar importe y neto juntos, sin tocar
     // costos ya convertidos ni importes de las demás líneas.
-    return conserva ? actualizada : _withAutomaticPrice(actualizada);
+    return _withAutomaticPrice(actualizada);
   }
 
   void setCantidadProductSale(int index, double cantidad, {bool actualizarSeries = false}) {
@@ -720,6 +725,16 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     calculoTotal();
   }
 
+  // La tarifa ya tiene un importe resuelto según el modo del alta y la afectación.
+  bool _conservaImporteDeTarifa(TicketDetail linea, int? id, double? referencia) =>
+      id != null &&
+      referencia != null &&
+      linea.productoPrecioId == id &&
+      linea.precioReferencia == referencia &&
+      linea.montoOriginalEsBruto &&
+      linea.montoOriginal != null &&
+      (linea.origenPrecio == 'AUTOMATICO' || linea.origenPrecio == 'ACCIONES');
+
   void precioComercial(int index, ProductPrice precio) {
     final actual = state.productsSales[index];
     if(actual.esBonificacion == true) return;
@@ -730,7 +745,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final bruto = (precio.precio ?? 0) * (requiereConversion ? 1 + igv : 1);
     final recargo = sesion.config?.porcentajeRecargoPorItem ?? 0;
     final lineas = [...state.productsSales];
-    lineas[index] = _convertirTarifaBruta(actual.copyWith(
+    final seleccionada = actual.copyWith(
       reemplazarAtribucionPrecio: true,
       tipoComercialId: precio.tipoComercialId,
       tipoComercialNombre: tipo?['nombre'] as String?,
@@ -739,7 +754,10 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       precioReferencia: precio.precio,
       origenPrecio: 'ACCIONES',
       precioManual: true,
-    ), recargo > 0 ? precioSinRecargoPorItem(bruto, igv, recargo) : bruto);
+    );
+    lineas[index] = _conservaImporteDeTarifa(actual, precio.id, precio.precio)
+        ? seleccionada
+        : _convertirTarifaBruta(seleccionada, recargo > 0 ? precioSinRecargoPorItem(bruto, igv, recargo) : bruto);
     reemplazarLineasComerciales(lineas);
   }
 

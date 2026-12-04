@@ -198,15 +198,17 @@ void main() {
   });
 
   for (final moneda in ['PEN', 'USD']) {
-    test('la tarifa comercial conserva moneda y base al aplicar en $moneda', () {
+    test('una tarifa comercial distinta se convierte al aplicar en $moneda', () {
       final h = SaleHarness(initial(testLine(), incIgv: false, moneda: moneda).copyWith(productsSales: []));
       addTearDown(h.dispose);
       h.ref.session = testSesion.copyWith(comercial: context);
       h.ref.sink.ticket = h.ref.sink.ticket.copyWith(tipoPrecioCabeceraId: 1);
-      final tarifa = ProductPrice(id: 41, tipoComercialId: 1, tipoPrecio: 'POR_DEFECTO', precio: 118);
+      final tarifa = ProductPrice(id: 41, tipoComercialId: 2, tipoPrecio: 'MAYOREO', precio: 118, unidadesMayoreo: 5);
+      final inicial = ProductPrice(id: 42, tipoComercialId: 1, tipoPrecio: 'POR_DEFECTO', precio: 130);
       h.setProductsSales(item.copyWith(
-        envaseRetornable: false, tipoAfectacion: '10', igv: true, preciosVenta: [tarifa],
+        envaseRetornable: false, tipoAfectacion: '10', igv: true, preciosVenta: [inicial, tarifa],
       ), null);
+      expect(h.snapshot.productsSales.single.productoPrecioId, inicial.id);
       h.precioComercial(0, tarifa);
       if (moneda == 'PEN') {
         expect(h.snapshot.productsSales.single.valorUnitario, closeTo(100, 1e-8));
@@ -216,7 +218,7 @@ void main() {
       final linea = h.snapshot.productsSales.single;
       expect(linea.valorUnitario, closeTo(25, 1e-8));
       expect(h.ref.sink.ticket.totalVenta, closeTo(29.5, 1e-8));
-      expect(linea.tipoComercialId, 1);
+      expect(linea.tipoComercialId, 2);
       expect(linea.productoPrecioId, 41);
       expect(linea.origenPrecio, 'ACCIONES');
       h.setCurrency('PEN');
@@ -327,6 +329,55 @@ void main() {
       expect(h.ref.sink.ticket.otrosCargos, closeTo(inicial.otrosCargos!, 1e-8));
       expect(h.snapshot.productsSales.single.productoPrecioId, 41);
     });
+  }
+
+  for (final recargo in [0.0, 10.0]) {
+    for (final accion in ['reaplicar', 'cantidad', 'formulario', 'agregar']) {
+      test('misma tarifa en modo neto conserva unitario al $accion con recargo $recargo', () {
+        final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+        addTearDown(h.dispose);
+        h.ref.session = testSesion.copyWith(
+          comercial: context,
+          config: ConfigCompany(igv: .18, porcentajeRecargoPorItem: recargo, porcentajeRetencion: 0),
+        );
+        h.ref.sink.ticket = h.ref.sink.ticket.copyWith(tipoPrecioCabeceraId: 1);
+        final tarifa = ProductPrice(
+          id: 41, tipoComercialId: 1, tipoPrecio: 'POR_DEFECTO', precio: recargo == 0 ? 118 : 128,
+        );
+        final producto = item.copyWith(
+          envaseRetornable: false, tipoAfectacion: '10', igv: true, preciosVenta: [tarifa],
+        );
+        h.setProductsSales(producto, null);
+        final detalle = h.snapshot.productsSales.single;
+        final ticket = h.ref.sink.ticket;
+        final totalUnitario = recargo == 0 ? 139.24 : 151.04;
+        expect(ticket.totalVenta, closeTo(totalUnitario, 1e-8));
+
+        final cantidad = accion == 'reaplicar' ? 1 : 2;
+        switch (accion) {
+          case 'reaplicar':
+            h.precioComercial(0, tarifa);
+          case 'cantidad':
+            h.setCantidadProductSale(0, 2);
+          case 'formulario':
+            h.syncAllProductsFromForms([{'quantity': 2, 'price': detalle.valorUnitario}]);
+          case 'agregar':
+            h.setProductsSales(producto, null);
+        }
+
+        final actualizado = h.snapshot.productsSales.single;
+        final resultado = h.ref.sink.ticket;
+        expect(actualizado.cantidad, cantidad);
+        expect(actualizado.productoPrecioId, tarifa.id);
+        expect(actualizado.origenPrecio, accion == 'reaplicar' ? 'ACCIONES' : 'AUTOMATICO');
+        expect(actualizado.codigoTipoAfectacionIgv, '10');
+        expect(actualizado.valorUnitario, closeTo(detalle.valorUnitario!, 1e-8));
+        expect(actualizado.precioVentaUnitario, closeTo(detalle.precioVentaUnitario!, 1e-8));
+        expect(resultado.totalVenta, closeTo(totalUnitario * cantidad, 1e-8));
+        expect(resultado.totalIgv, closeTo(ticket.totalIgv! * cantidad, 1e-8));
+        expect(resultado.otrosCargos, closeTo(ticket.otrosCargos! * cantidad, 1e-8));
+      });
+    }
   }
 
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
