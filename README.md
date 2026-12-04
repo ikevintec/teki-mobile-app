@@ -89,4 +89,6 @@ Al editar o convertir una cotización, su detalle de origen permite conservar el
 
 Una tarifa elegida del catálogo o resuelta por cantidad guarda una referencia bruta en su moneda de origen. La app la convierte desde esa moneda y usa la afectación efectiva para mostrar la base. Alternar «Inc. IGV» cambia la presentación sin cambiar el precio de referencia. La marca de representación se usa localmente y se reconstruye a partir del unitario bruto al abrir documentos guardados.
 
+El alta inicial del catálogo guarda también el bruto resuelto según el modo de entrada. Agregar otro producto calcula únicamente la línea nueva. Cuando hay recargo por ítem, la tarifa comercial elegida separa el recargo con la misma fórmula que el catálogo automático, para que el total lo incorpore una sola vez.
+
 Pruebas de regresión: `test/providers/precios_compatibilidad_test.dart` (cálculo real, moneda y sede), `test/providers/product_form_precio_compra_test.dart` (ficha y widgets390/768), `test/widgets/venta_cantidad_precio_manual_test.dart` (botones/modal de cantidad390/768), y suite Flutter completa. Evidencia de la corrección manual/cantidad: `Teki/output/mobile-precio-manual-cantidad-2026-12-03/`. Evidencia local de compatibilidad: `Teki/output/compat-precios-sin-migrar-2026-12-03/`. No acredita versión móvil instalada, publicación en tiendas ni despliegue.

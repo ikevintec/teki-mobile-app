@@ -24,6 +24,10 @@ double precioCobroCatalogo(Product product, double precio, {double igv = 0.18,
 bool esGravado(String? afectacion) =>
     afectacion == null || afectacion.isEmpty || afectacion == '10';
 
+/// Separa el recargo incluido en la tarifa para incorporarlo una sola vez en otros cargos.
+double precioSinRecargoPorItem(double precio, double igv, double porcentajeRecargo) =>
+    precio / (1 + igv + porcentajeRecargo / 100) * (1 + igv);
+
 double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>? ops) {
     ops ??= {};
     final contexto = ops['comercial'] as ContextoComercial?;
@@ -33,7 +37,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
       final igv = (ops['igv'] as num?)?.toDouble() ?? 0;
       var precio = elegido!.precio! * (conviertePrecioRegistrado(product) ? 1 + igv : 1);
       if(ops.containsKey('porcentajeRecargoPorItem') && ops['absolute'] != true) {
-        precio = precio / (1 + igv + ((ops['porcentajeRecargoPorItem'] as num?)?.toDouble() ?? 0) / 100) * (1 + igv);
+        precio = precioSinRecargoPorItem(precio, igv, (ops['porcentajeRecargoPorItem'] as num?)?.toDouble() ?? 0);
       }
       return precio;
     }
@@ -60,7 +64,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
           // so the recargo is handled globally (otrosCargos) and not double-counted.
           if (ops.containsKey('porcentajeRecargoPorItem') && !(ops['absolute'] ?? false)) {
             final double porcentajeRecargo = (ops['porcentajeRecargoPorItem'] ?? 0).toDouble();
-            price = (price / (1 + igv + (porcentajeRecargo / 100))) * (1 + igv);
+            price = precioSinRecargoPorItem(price, igv, porcentajeRecargo);
           }
           return price;
         }
@@ -77,7 +81,7 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
 
       if (ops.containsKey('porcentajeRecargoPorItem') && !(ops['absolute'] ?? false)) {
         final double porcentajeRecargo = (ops['porcentajeRecargoPorItem'] ?? 0).toDouble();
-        defaultPrice = (defaultPrice / (1 + igv + (porcentajeRecargo / 100))) * (1 + igv);
+        defaultPrice = precioSinRecargoPorItem(defaultPrice, igv, porcentajeRecargo);
         debugPrint('Precio tiene recargo en el producto: $defaultPrice');
       }
 

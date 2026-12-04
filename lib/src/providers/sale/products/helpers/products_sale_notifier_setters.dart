@@ -182,13 +182,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         calculoTotal();
       } else {
         // Add a new extra line for this product
-        state = state.copyWith(
-          productsSales: [
-            ...state.productsSales,
-            _withAutoSeries(getTicketDetail(product: productsSales, sesion: _sesionComercial, isQuotation: _isQuotation)),
-          ],
-        );
-        setCurrency(state.currency!.codigoMoneda!);
+        _agregarLineaDeCatalogo(productsSales, sesion);
       }
       return;
     }
@@ -208,13 +202,30 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       calculoTotal();
       return;
     }
-    state = state.copyWith(
-      productsSales: [
-        ...state.productsSales,
-        _withAutoSeries(getTicketDetail(product: productsSales, sesion: _sesionComercial, isQuotation: _isQuotation)),
-      ],
+    _agregarLineaDeCatalogo(productsSales, sesion);
+  }
+
+  void _agregarLineaDeCatalogo(Product producto, SesionState sesion) {
+    final linea = _withAutoSeries(getTicketDetail(product: producto, sesion: sesion, isQuotation: _isQuotation));
+    final factorCatalogo = 1 + (sesion.config?.igv ?? 0);
+    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? factorCatalogo : 1.0;
+    final importeCatalogo = linea.precioVentaUnitario!;
+    final baseDeAlta = conviertePrecioRegistrado(producto) ? importeCatalogo / factorCatalogo : importeCatalogo;
+    // Aplica la regla histórica del alta una sola vez y conserva el bruto resuelto.
+    final bruto = state.incIgv ? importeCatalogo : baseDeAlta * factorIgv;
+    final convertida = _convertirTarifaBruta(linea, bruto);
+    state = state.copyWith(productsSales: [...state.productsSales, convertida]);
+    state = setPurchasePriceExchange(
+      currencies: state.currencies,
+      currency: state.currency!,
+      monedaOrigen: convertida.monedaOriginal!,
+      monedaDestino: state.currency!.codigoMoneda!,
+      monto: convertida.precioCompraUnitario,
+      state: state,
+      index: state.productsSales.length - 1,
+      sesion: sesion,
     );
-    setCurrency(state.currency!.codigoMoneda!);
+    calculoTotal();
   }
 
   /// Cambia la modalidad del envase retornable de una línea (canje, venta con
@@ -660,12 +671,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     // Conserva la representación histórica de la tarifa; la afectación de la línea determina su IGV.
     double bruto = conviertePrecioRegistrado(product) ? rawPrecio * factorCatalogo : rawPrecio;
     if (porcentajeRecargo > 0) {
-      bruto = bruto / (factorCatalogo + porcentajeRecargo / 100) * factorCatalogo;
+      bruto = precioSinRecargoPorItem(bruto, igv, porcentajeRecargo);
     }
     final lineas = [...state.productsSales];
     lineas[index] = _convertirTarifaBruta(ticketDetail.copyWith(
       reemplazarAtribucionPrecio: true,
       origenPrecio: product.id == null ? ticketDetail.origenPrecio : 'ACCIONES',
+      precioManual: true,
     ), bruto);
     reemplazarLineasComerciales(lineas);
   }
@@ -680,7 +692,6 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       montoOrigen: bruto,
     ), state.currencies);
     return linea.copyWith(
-      precioManual: true,
       monedaOriginal: monedaOrigen,
       montoOriginal: bruto,
       montoOriginalEsBruto: true,
@@ -717,6 +728,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final igv = sesion.config?.igv ?? 0;
     final requiereConversion = actual.producto != null && conviertePrecioRegistrado(actual.producto!);
     final bruto = (precio.precio ?? 0) * (requiereConversion ? 1 + igv : 1);
+    final recargo = sesion.config?.porcentajeRecargoPorItem ?? 0;
     final lineas = [...state.productsSales];
     lineas[index] = _convertirTarifaBruta(actual.copyWith(
       reemplazarAtribucionPrecio: true,
@@ -726,7 +738,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       productoPrecioId: precio.id,
       precioReferencia: precio.precio,
       origenPrecio: 'ACCIONES',
-    ), bruto);
+      precioManual: true,
+    ), recargo > 0 ? precioSinRecargoPorItem(bruto, igv, recargo) : bruto);
     reemplazarLineasComerciales(lineas);
   }
 

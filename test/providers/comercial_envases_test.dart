@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:teki_app/src/data/models/teki_model/config.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
 import 'package:teki_app/src/data/models/teki_model/ticket_detail.dart';
@@ -276,6 +277,57 @@ void main() {
     h.setCurrency('PEN');
     expect(h.ref.sink.ticket.totalVenta, closeTo(11.8, 1e-8));
   });
+
+  for (final cambiaMoneda in [true, false]) {
+    test('alta de catálogo conserva el precio al alternar IGV (cambia moneda=$cambiaMoneda)', () {
+      final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+      addTearDown(h.dispose);
+      final producto = item.copyWith(
+        envaseRetornable: false, tipoAfectacion: '10', igv: true,
+        preciosVenta: [ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 118)],
+      );
+      h.setProductsSales(producto, null);
+      expect(h.ref.sink.ticket.totalVenta, closeTo(118, 1e-8));
+      h.setIncIgv(false);
+      expect(h.snapshot.productsSales.first.valorUnitario, closeTo(100, 1e-8));
+      if (cambiaMoneda) {
+        h.setCurrency('USD');
+        expect(h.snapshot.productsSales.first.valorUnitario, closeTo(25, 1e-8));
+        expect(h.ref.sink.ticket.totalVenta, closeTo(29.5, 1e-8));
+        h.setIncIgv(true);
+        h.setCurrency('PEN');
+      } else {
+        h.setProductsSales(producto.copyWith(id: 11), null);
+        expect(h.snapshot.productsSales, hasLength(2));
+      }
+      expect(h.snapshot.productsSales.first.precioVentaUnitario, closeTo(118, 1e-8));
+      expect(h.snapshot.productsSales.first.valorUnitario, closeTo(100, 1e-8));
+    });
+  }
+
+  for (final incluidos in [true, false]) {
+    test('aplicar la misma tarifa comercial conserva un solo recargo (IGV incluido=$incluidos)', () {
+      final h = SaleHarness(initial(testLine(), incIgv: incluidos).copyWith(productsSales: []));
+      addTearDown(h.dispose);
+      h.ref.session = testSesion.copyWith(
+        comercial: context,
+        config: ConfigCompany(igv: .18, porcentajeRecargoPorItem: 10, porcentajeRetencion: 0),
+      );
+      h.ref.sink.ticket = h.ref.sink.ticket.copyWith(tipoPrecioCabeceraId: 1);
+      final tarifa = ProductPrice(
+        id: 41, tipoComercialId: 1, tipoPrecio: 'POR_DEFECTO', precio: 128,
+      );
+      h.setProductsSales(item.copyWith(
+        envaseRetornable: false, tipoAfectacion: '10', igv: incluidos, preciosVenta: [tarifa],
+      ), null);
+      final inicial = h.ref.sink.ticket;
+      h.precioComercial(0, tarifa);
+      expect(h.ref.sink.ticket.totalVenta, closeTo(inicial.totalVenta!, 1e-8));
+      expect(h.ref.sink.ticket.totalIgv, closeTo(inicial.totalIgv!, 1e-8));
+      expect(h.ref.sink.ticket.otrosCargos, closeTo(inicial.otrosCargos!, 1e-8));
+      expect(h.snapshot.productsSales.single.productoPrecioId, 41);
+    });
+  }
 
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
     final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
