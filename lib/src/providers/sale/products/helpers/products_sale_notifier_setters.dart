@@ -104,10 +104,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final tipo=catalogo07.firstWhere((t)=>t['codigo']==codigo);
     final factor=tipo['codigoRelacionado']=='1001'?1+(s.config?.igv ?? 0):1.0;
     final unitario=state.incIgv?precio:precio*factor;
-    final retornable = manejaEnvaseRetornable(producto, s, isQuotation: _isQuotation);
     final linea=getTicketDetail(product:producto,sesion:s,isQuotation:_isQuotation,precioManual:unitario)
-      .copyWith(monedaOriginal:state.currency!.codigoMoneda,valorUnitario:unitario/factor,
-        montoOriginal: retornable ? precio : unitario);
+      .copyWith(monedaOriginal:state.currency!.codigoMoneda,valorUnitario:unitario/factor,montoOriginal:precio);
     state=state.copyWith(productsSales:[...state.productsSales,_withAutoSeries(linea)]);
     state=setPurchasePriceExchange(currencies:state.currencies,currency:state.currency!,monedaOrigen:producto.moneda ?? 'PEN',
       monedaDestino:state.currency!.codigoMoneda!,monto:linea.precioCompraUnitario,state:state,index:state.productsSales.length-1,sesion:s);
@@ -312,10 +310,11 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       final retornable = manejaEnvaseRetornable(linea.producto, sesion, isQuotation: _isQuotation);
       final montoBrutoDeTarifa = !retornable && linea.origenPrecio == 'ACCIONES' &&
           linea.tipoComercialId == null && linea.productoPrecioId == null;
+      final manual = linea.origenPrecio == 'MANUAL';
       final montoAnterior = state.incIgv || montoBrutoDeTarifa ? linea.precioVentaUnitario! : linea.valorUnitario!;
-      final montoOriginal = linea.montoOriginal ?? montoAnterior;
+      final montoOriginal = manual ? montoAnterior : linea.montoOriginal ?? montoAnterior;
       final monedaOriginal = linea.monedaOriginal ?? linea.producto!.moneda;
-      if (linea.montoOriginal == null) {
+      if (!manual && linea.montoOriginal == null) {
         state = state.copyWith(productsSales: List.from(state.productsSales)
           ..[i] = linea.copyWith(montoOriginal: montoOriginal));
       }
@@ -329,9 +328,17 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
           index: i,
           sesion: sesion,
           montoBrutoDeTarifa: montoBrutoDeTarifa,
-          // En retornables el monto guardado ya usa la base de la línea.
-          montoEnBaseDeVenta: retornable,
+          // El importe manual y el de retornables ya están en la base de entrada.
+          montoEnBaseDeVenta: retornable || manual,
       );
+      if (manual) {
+        final convertida = state.productsSales[i];
+        state = state.copyWith(productsSales: List.from(state.productsSales)
+          ..[i] = convertida.copyWith(
+            montoOriginal: state.incIgv ? convertida.precioVentaUnitario : convertida.valorUnitario,
+            monedaOriginal: codigoMoneda,
+          ));
+      }
       if (state.productsSales[i].producto != null) {
         final precioCompra = state.productsSales[i].precioCompraUnitario ?? 
                              state.productsSales[i].producto!.precioCompraUnidad ?? 0;

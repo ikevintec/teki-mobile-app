@@ -84,6 +84,33 @@ void main() {
     expect(h.ref.sink.ticket.totalVenta, closeTo(105, 1e-8));
   });
 
+  for (final desdeCatalogo in [false, true]) {
+    test('el manual neto conserva importe al convertir y volver (catálogo=$desdeCatalogo)', () {
+      final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+      addTearDown(h.dispose);
+      final producto = item.copyWith(envaseRetornable: false, tipoAfectacion: '10', igv: false);
+      if (desdeCatalogo) {
+        h.setProductsSales(producto, null);
+        h.setPrecioProductSale(0, 100);
+      } else {
+        h.agregarProductoConPrecioManual(producto, 100);
+      }
+      h.setCurrency('USD');
+      expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
+      expect(h.ref.sink.ticket.totalIgv, closeTo(4.5, 1e-8));
+      expect(h.ref.sink.ticket.totalVenta, closeTo(29.5, 1e-8));
+      h.setIncIgv(true);
+      h.setCurrency('PEN');
+      expect(h.ref.sink.ticket.totalVenta, closeTo(118, 1e-8));
+      h.setIncIgv(false);
+      h.setCurrency('USD');
+      expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
+      h.setCantidadProductSale(0, 5);
+      expect(h.snapshot.productsSales.single.origenPrecio, 'MANUAL');
+      expect(h.ref.sink.ticket.totalVenta, closeTo(147.5, 1e-8));
+    });
+  }
+
   test('la tarifa tradicional conserva su moneda de catálogo', () {
     final h = SaleHarness(initial(testLine(), moneda: 'USD').copyWith(productsSales: []));
     addTearDown(h.dispose);
