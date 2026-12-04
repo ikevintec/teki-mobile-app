@@ -175,6 +175,7 @@ ProductsSaleState setPriceExchange({
   required ProductsSaleState state,
   required int index,
   required SesionState sesion,
+  bool montoEnBaseDeVenta = false,
 }) {
   final product = state.productsSales[index].producto;
   final Exchance tipoCambioRequest = Exchance(
@@ -186,7 +187,7 @@ ProductsSaleState setPriceExchange({
   if (state.incIgv) {
     return setPrice(state, index, precioVentaUnitario, true, false);
   } else {
-    if (product != null && conviertePrecioRegistrado(product)) {
+    if (!montoEnBaseDeVenta && product != null && conviertePrecioRegistrado(product)) {
       return setPrice(
         state,
         index,

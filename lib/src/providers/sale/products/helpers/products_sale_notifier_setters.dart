@@ -103,8 +103,10 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final tipo=catalogo07.firstWhere((t)=>t['codigo']==codigo);
     final factor=tipo['codigoRelacionado']=='1001'?1+(s.config?.igv ?? 0):1.0;
     final unitario=state.incIgv?precio:precio*factor;
+    final retornable = manejaEnvaseRetornable(producto, s, isQuotation: _isQuotation);
     final linea=getTicketDetail(product:producto,sesion:s,isQuotation:_isQuotation,precioManual:unitario)
-      .copyWith(monedaOriginal:state.currency!.codigoMoneda,valorUnitario:unitario/factor);
+      .copyWith(monedaOriginal:state.currency!.codigoMoneda,valorUnitario:unitario/factor,
+        montoOriginal: retornable ? precio : unitario);
     state=state.copyWith(productsSales:[...state.productsSales,_withAutoSeries(linea)]);
     state=setPurchasePriceExchange(currencies:state.currencies,currency:state.currency!,monedaOrigen:producto.moneda ?? 'PEN',
       monedaDestino:state.currency!.codigoMoneda!,monto:linea.precioCompraUnitario,state:state,index:state.productsSales.length-1,sesion:s);
@@ -300,6 +302,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   }
 
   void setCurrency(String codigoMoneda, [int? index]) {
+    final sesion = _sesionComercial;
     for (var i = 0; i < state.productsSales.length; i++) {
       if (index != null && i == index) continue;
       final double montoAnterior = state.incIgv
@@ -325,7 +328,14 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
           monto: montoOriginal,
           state: state,
           index: i,
-          sesion: _sesionComercial);
+          sesion: sesion,
+          // En retornables el monto guardado ya usa la base de la línea.
+          montoEnBaseDeVenta: manejaEnvaseRetornable(
+            state.productsSales[i].producto,
+            sesion,
+            isQuotation: _isQuotation,
+          ),
+      );
       if (state.productsSales[i].producto != null) {
         final precioCompra = state.productsSales[i].precioCompraUnitario ?? 
                              state.productsSales[i].producto!.precioCompraUnidad ?? 0;
@@ -669,9 +679,11 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final unitario = (precio.precio ?? 0) * (sumaIgv ? 1 + igv : 1);
     // Un exonerado o inafecto no lleva IGV: su valor unitario es el mismo precio.
     final gravado = esGravado(actual.producto?.tipoAfectacion);
+    final valorUnitario = unitario / (gravado ? 1 + igv : 1);
+    final retornable = manejaEnvaseRetornable(actual.producto, sesion, isQuotation: _isQuotation);
     final lineas = [...state.productsSales];
     lineas[index] = actual.copyWith(precioVentaUnitario:unitario,
-      valorUnitario:unitario / (gravado ? 1 + igv : 1), montoOriginal:unitario, precioManual:true,
+      valorUnitario:valorUnitario, montoOriginal:retornable && !state.incIgv ? valorUnitario : unitario, precioManual:true,
       tipoComercialId:precio.tipoComercialId, tipoComercialNombre:tipo?['nombre'] as String?,
       tipoComercialCategoria:tipo?['categoria'] as String?,productoPrecioId:precio.id,
       precioReferencia:precio.precio,origenPrecio:'ACCIONES');
