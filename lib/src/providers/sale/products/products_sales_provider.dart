@@ -250,6 +250,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
         productsSaleNotifier.setProductsSaleEntity(
           ticketFromQuotation.items ?? [],
           monedaOrigen: ticketFromQuotation.codigoMoneda,
+          conservarPactos: true,
         );
         productsSaleNotifier.setIncIgv(ticketFromQuotation.incIgv ?? true);
         productsSaleNotifier.setCurrency(
@@ -268,6 +269,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
         productsSaleNotifier.setProductsSaleEntity(
           ticketFromQuotation.items ?? [],
           monedaOrigen: ticketFromQuotation.codigoMoneda,
+          conservarPactos: true,
         );
         productsSaleNotifier.setIncIgv(ticketFromQuotation.incIgv ?? true);
         productsSaleNotifier.setCurrency(
@@ -503,7 +505,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
           );
         }
       }
-      setProductsSaleEntity(items, monedaOrigen: 'PEN');
+      setProductsSaleEntity(items, monedaOrigen: 'PEN', conservarPactos: true);
 
       // Vincular la cuenta y pedido de restaurante al ticket
       final ticketNotifier = ref.read(ticketProvider.notifier);

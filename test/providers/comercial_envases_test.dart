@@ -53,6 +53,36 @@ void main() {
     expect(h.ref.sink.ticket.totalVenta, closeTo(60, 1e-8));
   });
 
+  test('una venta guardada conserva el origen automático y aplica el nuevo tramo', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.ref.session = testSesion.copyWith(comercial: context);
+    h.setProductsSales(item, null);
+    final guardado = h.snapshot.productsSales.single;
+    h.setProductsSaleEntity([guardado]);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'AUTOMATICO');
+    h.setCantidadProductSale(0, 5);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(50, 1e-8));
+    expect(h.snapshot.productsSales.single.productoPrecioId, 10);
+
+    h.setPrecioProductSale(0, 19);
+    h.setProductsSaleEntity([h.snapshot.productsSales.single]);
+    h.setCantidadProductSale(0, 2);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'MANUAL');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(38, 1e-8));
+  });
+
+  test('aplicar una tarifa tradicional no registra una edición manual', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item, null);
+    h.applySpecificPrice(0, 21);
+    h.syncAllProductsFromForms([{'quantity': 1, 'price': 21.0}]);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'ACCIONES');
+    h.setCantidadProductSale(0, 5);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(105, 1e-8));
+  });
+
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
     final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
     addTearDown(h.dispose);

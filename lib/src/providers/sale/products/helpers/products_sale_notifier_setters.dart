@@ -72,7 +72,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     }
   }
 
-  void setProductsSaleEntity(List<TicketDetail> productsSales, {String? monedaOrigen,bool conservarPactos=true}) {
+  void setProductsSaleEntity(List<TicketDetail> productsSales, {String? monedaOrigen,bool conservarPactos=false}) {
     final sesion = _sesionComercial;
     final updatedProductsSales = productsSales.map((product) {
       final tieneAtribucion = product.tipoComercialId != null || product.productoPrecioId != null || product.origenPrecio != null;
@@ -415,9 +415,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   }
 
   void setPrecioProductSale(int index, double precio) {
-    final existingTicketDetail = state.productsSales[index];
-    if(existingTicketDetail.esBonificacion == true)return;
-    final line = existingTicketDetail.copyWith(origenPrecio: existingTicketDetail.producto?.id != null ? 'MANUAL' : existingTicketDetail.origenPrecio);
+    _asignarPrecioProductSale(index, precio, 'MANUAL');
+  }
+
+  void _asignarPrecioProductSale(int index, double precio, String origen) {
+    final existente = state.productsSales[index];
+    if (existente.esBonificacion == true) return;
+    final line = existente.copyWith(origenPrecio: existente.producto?.id != null ? origen : existente.origenPrecio);
     final updatedTicketDetail = state.incIgv
         ? line.copyWith(
             precioVentaUnitario: precio,
@@ -647,7 +651,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       price = (price / (1 + igv + (porcentajeRecargo / 100))) * (1 + igv);
     }
 
-    setPrecioProductSale(index, price);
+    _asignarPrecioProductSale(index, price, 'ACCIONES');
   }
 
   /// Reutiliza altas/cálculo actuales y restaura el carrito completo si una línea ya no es utilizable.
