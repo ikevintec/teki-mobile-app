@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/models/teki_model/product_price.dart';
+import 'package:teki_app/src/data/models/teki_model/ticket_detail.dart';
 import 'package:teki_app/src/domain/distribuidor/contexto_comercial.dart';
 import 'package:teki_app/src/providers/sale/products/helpers/ticket_detail_helper.dart';
 import '../support/envase_sale_fixture.dart';
@@ -81,6 +82,53 @@ void main() {
     expect(h.snapshot.productsSales.single.origenPrecio, 'ACCIONES');
     h.setCantidadProductSale(0, 5);
     expect(h.ref.sink.ticket.totalVenta, closeTo(105, 1e-8));
+  });
+
+  test('la tarifa tradicional conserva su moneda de catálogo', () {
+    final h = SaleHarness(initial(testLine(), moneda: 'USD').copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(envaseRetornable: false), null);
+    h.applySpecificPrice(0, 20);
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(5, 1e-8));
+    h.setCurrency('PEN');
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(20, 1e-8));
+  });
+
+  test('la tarifa tradicional de producto gravado conserva base neta e IGV', () {
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(envaseRetornable: false, tipoAfectacion: '10', igv: false), null);
+    h.applySpecificPrice(0, 100);
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(100, 1e-8));
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(118, 1e-8));
+    final guardado = h.snapshot.productsSales.single;
+    final reabierto = TicketDetail.fromJson({...guardado.toJson(), 'montoOriginal': null, 'producto': guardado.producto?.toJson()});
+    h.setProductsSaleEntity([reabierto], monedaOrigen: 'PEN');
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
+  });
+
+  test('la tarifa tradicional exonerada conserva el cobro histórico sin tributar', () {
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(envaseRetornable: false, igv: false), null);
+    h.applySpecificPrice(0, 20);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(23.6, 1e-8));
+    expect(h.ref.sink.ticket.totalIgv, 0);
+    h.setCurrency('USD');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(5.9, 1e-8));
+    expect(h.ref.sink.ticket.totalIgv, 0);
+  });
+
+  test('un canje automático tradicional reaplica mayoreo al editar la venta', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item, null);
+    final guardado = h.snapshot.productsSales.single;
+    h.setProductsSaleEntity([guardado], monedaOrigen: 'PEN');
+    h.setCantidadProductSale(0, 5);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(50, 1e-8));
+    expect(h.snapshot.productsSales.single.origenPrecio, 'AUTOMATICO');
   });
 
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
