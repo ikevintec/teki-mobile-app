@@ -75,7 +75,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   void setProductsSaleEntity(List<TicketDetail> productsSales, {String? monedaOrigen,bool conservarPactos=false}) {
     final sesion = _sesionComercial;
     final updatedProductsSales = productsSales.map((product) {
-      final tieneAtribucion = product.tipoComercialId != null || product.productoPrecioId != null || product.origenPrecio != null;
+      final tienePrecioDeOrigen = product.detalleOrigenId != null || product.tipoComercialId != null ||
+          product.productoPrecioId != null || product.origenPrecio != null;
       return product.copyWith(
         monedaOriginal: monedaOrigen ?? product.monedaOriginal,
         // Retornables cargados (edición o venta desde cotización) conservan su
@@ -83,7 +84,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         precioManual: product.precioManual ||
             (conservarPactos && ref.read(ticketProvider).isPedido) ||
             productoConEnvase(product.producto, sesion),
-        origenPrecio: conservarPactos && tieneAtribucion && product.esBonificacion != true ? 'PACTADO' : product.origenPrecio,
+        origenPrecio: conservarPactos && tienePrecioDeOrigen && product.esBonificacion != true
+            ? 'PACTADO' : product.origenPrecio,
       );
     }).toList();
     state = state.copyWith(productsSales: updatedProductsSales);
@@ -310,28 +312,28 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       final retornable = manejaEnvaseRetornable(linea.producto, sesion, isQuotation: _isQuotation);
       final montoBrutoDeTarifa = !retornable && linea.origenPrecio == 'ACCIONES' &&
           linea.tipoComercialId == null && linea.productoPrecioId == null;
-      final manual = linea.origenPrecio == 'MANUAL';
+      final precioDeLinea = linea.origenPrecio == 'MANUAL' || linea.origenPrecio == 'PACTADO';
       final montoAnterior = state.incIgv || montoBrutoDeTarifa ? linea.precioVentaUnitario! : linea.valorUnitario!;
-      final montoOriginal = manual ? montoAnterior : linea.montoOriginal ?? montoAnterior;
-      final monedaOriginal = linea.monedaOriginal ?? linea.producto!.moneda;
-      if (!manual && linea.montoOriginal == null) {
+      final montoOriginal = precioDeLinea ? montoAnterior : linea.montoOriginal ?? montoAnterior;
+      final monedaOriginal = linea.monedaOriginal ?? linea.producto?.moneda ?? state.currency!.codigoMoneda!;
+      if (!precioDeLinea && linea.montoOriginal == null) {
         state = state.copyWith(productsSales: List.from(state.productsSales)
           ..[i] = linea.copyWith(montoOriginal: montoOriginal));
       }
       state = setPriceExchange(
           currencies: state.currencies,
           currency: state.currency!,
-          monedaOrigen: monedaOriginal!,
+          monedaOrigen: monedaOriginal,
           monedaDestino: codigoMoneda,
           monto: montoOriginal,
           state: state,
           index: i,
           sesion: sesion,
           montoBrutoDeTarifa: montoBrutoDeTarifa,
-          // El importe manual y el de retornables ya están en la base de entrada.
-          montoEnBaseDeVenta: retornable || manual,
+          // Un precio manual o pactado ya usa la base del documento.
+          montoEnBaseDeVenta: retornable || precioDeLinea,
       );
-      if (manual) {
+      if (precioDeLinea) {
         final convertida = state.productsSales[i];
         state = state.copyWith(productsSales: List.from(state.productsSales)
           ..[i] = convertida.copyWith(
@@ -501,8 +503,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         updatedTicketDetail = state.incIgv
             ? existingTicketDetail.copyWith(
                 precioVentaUnitario: precio,
-                montoOriginal: precio,
-                monedaOriginal: state.currency!.codigoMoneda,
+                montoOriginal: precioEditado ? precio : null,
+                monedaOriginal: precioEditado ? state.currency!.codigoMoneda : null,
                 descripcion: description,
                 cantidad: quantity,
                 precioManual: precioManual,
@@ -510,8 +512,8 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
               )
             : existingTicketDetail.copyWith(
                 valorUnitario: precio,
-                montoOriginal: precio,
-                monedaOriginal: state.currency!.codigoMoneda,
+                montoOriginal: precioEditado ? precio : null,
+                monedaOriginal: precioEditado ? state.currency!.codigoMoneda : null,
                 descripcion: description,
                 cantidad: quantity,
                 precioManual: precioManual,

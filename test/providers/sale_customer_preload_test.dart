@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/teki_model/check.dart';
 import 'package:teki_app/src/data/models/teki_model/customer.dart';
 import 'package:teki_app/src/data/models/teki_model/order_restaurant.dart';
+import 'package:teki_app/src/data/models/teki_model/product.dart';
+import 'package:teki_app/src/data/models/teki_model/product_price.dart';
 import 'package:teki_app/src/data/models/teki_model/ticket.dart';
 import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/providers/sale/customer/customer_sale_provider.dart';
@@ -18,6 +20,7 @@ import '../support/pedidos_fixture.dart';
 
 class CustomerAdapter implements HttpClientAdapter {
   final Customer generic;
+  Map<String, dynamic> quotationFields = {};
   CustomerAdapter(this.generic);
   @override
   Future<ResponseBody> fetch(
@@ -29,6 +32,7 @@ class CustomerAdapter implements HttpClientAdapter {
     if (o.path == '/currencies') {
       data = [
         {'codigoMoneda': 'PEN', 'tipoCambio': 1.0},
+        {'codigoMoneda': 'USD', 'tipoCambio': 4.0},
       ];
     } else if (o.path == '/tickets/7' || o.path == '/quotation/8') {
       data = {
@@ -43,6 +47,7 @@ class CustomerAdapter implements HttpClientAdapter {
         'isQuotation': true,
         'incIgv': true,
         'items': [],
+        if (o.path == '/quotation/8') ...quotationFields,
       };
     } else {
       throw StateError('HTTP no previsto: ${o.path}');
@@ -63,6 +68,7 @@ class CustomerAdapter implements HttpClientAdapter {
 void main() {
   late ProviderContainer container;
   late Customer generic;
+  late CustomerAdapter adapter;
   setUp(() {
     dotenv.loadFromString(envString: 'API_URL=https://example.invalid/api');
     generic = Customer(
@@ -72,8 +78,9 @@ void main() {
       numeroDocumento: '-',
       porDefecto: true,
     );
+    adapter = CustomerAdapter(generic);
     ApiClient.dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api'))
-      ..httpClientAdapter = CustomerAdapter(generic);
+      ..httpClientAdapter = adapter;
     final session = pedidosSession();
     session.config!.clientePorDefectoData = generic;
     session.config!.configuracionDistribuidor = {};
@@ -124,6 +131,66 @@ void main() {
         .loadInitialData(null, quotationId: 8);
     expectName('Ana del comprobante');
   });
+  for (final paraVenta in [true, false]) {
+    final ruta = paraVenta ? 'cotización a venta' : 'edición de cotización';
+
+    test('$ruta conserva el pacto neto al abrir y cambiar moneda', () async {
+      final producto = Product(id: 21, moneda: 'PEN', igv: false, tipoAfectacion: '10');
+      adapter.quotationFields = {
+        'incIgv': false,
+        'items': [
+          {
+            'id': 31, 'cantidad': 1, 'codigoTipoAfectacionIgv': '10',
+            'origenPrecio': 'MANUAL', 'valorUnitario': 100, 'precioVentaUnitario': 118,
+            'producto': producto.toJson(),
+          },
+        ],
+      };
+      final notifier = container.read(productSaleProvider.notifier);
+      await notifier.loadInitialData(null,
+          quotationId: paraVenta ? null : 8, quotationIdForSale: paraVenta ? 8 : null);
+      final cargado = container.read(productSaleProvider).productsSales.single;
+      expect(cargado.origenPrecio, 'PACTADO');
+      expect(cargado.detalleOrigenId, 31);
+      expect(cargado.valorUnitario, closeTo(100, 1e-8));
+      expect(cargado.precioTotal, closeTo(118, 1e-8));
+
+      notifier.setCurrency('USD');
+      final convertido = container.read(productSaleProvider).productsSales.single;
+      expect(convertido.valorUnitario, closeTo(25, 1e-8));
+      expect(convertido.precioTotal, closeTo(29.5, 1e-8));
+      notifier.setCurrency('PEN');
+      expect(container.read(productSaleProvider).productsSales.single.precioTotal, closeTo(118, 1e-8));
+    });
+
+    test('$ruta conserva el pacto tradicional guardado sin datos de tarifa', () async {
+      final producto = Product(
+        id: 21, moneda: 'PEN', igv: true, tipoAfectacion: '20',
+        preciosVenta: [
+          ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 28),
+          ProductPrice(tipoPrecio: 'MAYOREO', precio: 24, unidadesMayoreo: 5),
+        ],
+      );
+      adapter.quotationFields = {
+        'items': [
+          {
+            'id': 31, 'cantidad': 1, 'codigoTipoAfectacionIgv': '20',
+            'valorUnitario': 19, 'precioVentaUnitario': 19, 'producto': producto.toJson(),
+          },
+        ],
+      };
+      final notifier = container.read(productSaleProvider.notifier);
+      await notifier.loadInitialData(null,
+          quotationId: paraVenta ? null : 8, quotationIdForSale: paraVenta ? 8 : null);
+      notifier.setCantidadProductSale(0, 5);
+      final actualizado = container.read(productSaleProvider).productsSales.single;
+      expect(actualizado.precioVentaUnitario, closeTo(19, 1e-8));
+      expect(actualizado.precioTotal, closeTo(95, 1e-8));
+      expect(actualizado.origenPrecio, 'PACTADO');
+      expect(actualizado.detalleOrigenId, 31);
+    });
+  }
+
   test(
     'restaurante precarga nombre del pedido conservando cliente de cuenta',
     () async {

@@ -135,6 +135,44 @@ void main() {
     expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
   });
 
+  test('sincronizar el formulario conserva la tarifa neta elegida al cambiar moneda', () {
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(envaseRetornable: false, tipoAfectacion: '10', igv: false), null);
+    h.applySpecificPrice(0, 100);
+    h.syncAllProductsFromForms([{'quantity': 1, 'price': 100.0, 'description': 'Descripción editada'}]);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'ACCIONES');
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
+    expect(h.ref.sink.ticket.totalVenta, closeTo(29.5, 1e-8));
+    h.syncAllProductsFromForms([{'quantity': 1, 'price': 25.0}]);
+    expect(h.snapshot.productsSales.single.monedaOriginal, 'PEN');
+    h.setCurrency('PEN');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(100, 1e-8));
+
+    h.syncAllProductsFromForms([{'quantity': 1, 'price': 80.0}]);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'MANUAL');
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(20, 1e-8));
+  });
+
+  test('el catálogo tradicional conserva mayoreo automático tras sincronizar y cambiar moneda', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(envaseRetornable: false, preciosVenta: [
+      ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 28),
+      ProductPrice(tipoPrecio: 'MAYOREO', precio: 24, unidadesMayoreo: 5),
+    ]), null);
+    h.syncAllProductsFromForms([{'quantity': 1, 'price': 28.0}]);
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(7, 1e-8));
+    h.setCantidadProductSale(0, 5);
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(6, 1e-8));
+    expect(h.ref.sink.ticket.totalVenta, closeTo(30, 1e-8));
+    h.setCantidadProductSale(0, 1);
+    expect(h.snapshot.productsSales.single.precioVentaUnitario, closeTo(7, 1e-8));
+  });
+
   test('la tarifa tradicional exonerada conserva el cobro histórico sin tributar', () {
     final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
     addTearDown(h.dispose);
