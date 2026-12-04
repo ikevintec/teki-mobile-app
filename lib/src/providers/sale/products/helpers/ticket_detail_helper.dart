@@ -187,7 +187,7 @@ ProductsSaleState setPriceExchange({
     return setPrice(state, index, precioVentaUnitario, true, false);
   } else {
     if (montoBruto) {
-      final afectacion = afectacionVistaNeta(state.productsSales[index], sesion);
+      final afectacion = state.productsSales[index].codigoTipoAfectacionIgv;
       final factorIgv = esGravado(afectacion) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
       return setPrice(state, index, precioVentaUnitario / factorIgv, false, false);
     }
@@ -229,16 +229,6 @@ ProductsSaleState setPurchasePriceExchange({
 enum ModoEnvase { canje, venta, prestamo }
 
 /// Empresa con retorno de envases y producto configurado con su envase.
-/// Afectación que convierte un precio final de catálogo en valor sin IGV.
-/// Con producto manda la del catálogo: si el cajero exonera la línea en vista
-/// sin IGV, el valor mostrado no cambia al recalcular la tarifa. Los envases
-/// retornables y las líneas libres siguen la afectación de la línea.
-String? afectacionVistaNeta(TicketDetail linea, SesionState sesion) {
-  final producto = linea.producto;
-  if (producto == null || productoConEnvase(producto, sesion)) return linea.codigoTipoAfectacionIgv;
-  return sesion.office?.codigoAfectacionPorDefecto ?? producto.tipoAfectacion ?? '10';
-}
-
 bool productoConEnvase(Product? product, SesionState sesion) =>
     sesion.config?.permitirRetornoEnvase == true &&
     product?.envaseRetornable == true &&

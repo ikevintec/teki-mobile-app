@@ -316,10 +316,10 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       precioReferencia: precioAplicado?.precio,
       origenPrecio: 'AUTOMATICO',
     ) : line.copyWith(origenPrecio: productoConEnvase(producto, sesion) ? 'AUTOMATICO' : line.origenPrecio);
-    final campos = _camposDesdeBruto(line, sesion, precioConvertido);
+    final factorIgv = esGravado(line.codigoTipoAfectacionIgv) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
     return linea.copyWith(
-      precioVentaUnitario: campos.precio,
-      valorUnitario: campos.valor,
+      precioVentaUnitario: precioConvertido,
+      valorUnitario: precioConvertido / factorIgv,
       montoOriginal: price,
       montoOriginalEsBruto: true,
       monedaOriginal: producto.moneda ?? 'PEN',
@@ -492,16 +492,22 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final esGravadoAhora = esGravado(codigoAfectacion);
     final brutoAnterior = existingTicketDetail.montoOriginal;
     double? brutoActualizado;
-    // Línea libre o envase: el bruto sigue a la afectación de la línea; en el resto lo fija el catálogo.
-    final sigueLinea = existingTicketDetail.producto == null || productoConEnvase(existingTicketDetail.producto, _sesionComercial);
-    if (!state.incIgv && sigueLinea && existingTicketDetail.montoOriginalEsBruto
-        && brutoAnterior != null && eraGravado != esGravadoAhora) {
+    double? valorActualizado;
+    if (!state.incIgv && existingTicketDetail.montoOriginalEsBruto && brutoAnterior != null && eraGravado != esGravadoAhora) {
       final factor = 1 + (_sesionComercial.config?.igv ?? 0);
-      brutoActualizado = esGravadoAhora ? brutoAnterior * factor : brutoAnterior / factor;
+      final producto = existingTicketDetail.producto;
+      if (producto == null || productoConEnvase(producto, _sesionComercial)) {
+        // Línea libre o envase: se conserva el valor mostrado y el bruto lo sigue.
+        brutoActualizado = esGravadoAhora ? brutoAnterior * factor : brutoAnterior / factor;
+      } else if (existingTicketDetail.valorUnitario != null) {
+        // Cambiar el tipo de IGV no cambia el cobro de una tarifa: el valor se reexpresa desde el precio final.
+        valorActualizado = esGravadoAhora ? existingTicketDetail.valorUnitario! / factor : existingTicketDetail.valorUnitario! * factor;
+      }
     }
     final updatedTicketDetail = existingTicketDetail.copyWith(
       codigoTipoAfectacionIgv: codigoAfectacion,
       montoOriginal: brutoActualizado,
+      valorUnitario: valorActualizado,
     );
     state = state.copyWith(
       productsSales: List.from(state.productsSales)
@@ -714,30 +720,21 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     reemplazarLineasComerciales(lineas);
   }
 
-  /// Campos de precio para un importe final de catálogo, ya en la moneda de venta.
-  ({double precio, double valor}) _camposDesdeBruto(TicketDetail linea, SesionState sesion, double bruto) {
-    final conIgv = 1 + (sesion.config?.igv ?? 0);
-    final factorLinea = esGravado(linea.codigoTipoAfectacionIgv) ? conIgv : 1.0;
-    if (state.incIgv) return (precio: bruto, valor: bruto / factorLinea);
-    final valor = bruto / (esGravado(afectacionVistaNeta(linea, sesion)) ? conIgv : 1.0);
-    return (precio: valor * factorLinea, valor: valor);
-  }
-
   TicketDetail _convertirTarifaBruta(TicketDetail linea, double bruto) {
     final sesion = _sesionComercial;
+    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
     final monedaOrigen = linea.producto?.moneda ?? state.currency!.codigoMoneda!;
     final convertido = exchange(Exchance(
       codigoMonedaOrigen: monedaOrigen,
       codigoMonedaDestino: state.currency!.codigoMoneda!,
       montoOrigen: bruto,
     ), state.currencies);
-    final campos = _camposDesdeBruto(linea, sesion, convertido);
     return linea.copyWith(
       monedaOriginal: monedaOrigen,
       montoOriginal: bruto,
       montoOriginalEsBruto: true,
-      precioVentaUnitario: campos.precio,
-      valorUnitario: campos.valor,
+      precioVentaUnitario: convertido,
+      valorUnitario: convertido / factorIgv,
     );
   }
 

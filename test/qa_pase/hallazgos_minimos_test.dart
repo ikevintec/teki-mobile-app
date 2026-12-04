@@ -47,15 +47,18 @@ void main() {
     expect(total(h), closeTo(118, 1e-6));
   });
 
-  test('H4 tradicional: alta con Inc. IGV (S/118), vista neta, exonerar (S/100): 2 uds = S/200', () {
+  test('H4 tradicional: alta con Inc. IGV (S/118), vista neta, exonerar conserva S/118: 2 uds = S/236', () {
     final h = venta(incIgv: true);
     h.setProductsSales(historico(), null);
     expect(total(h), closeTo(118, 1e-6));
     h.setIncIgv(false);
     h.setAfectacionIgvProductSale(0, '20');
-    expect(total(h), closeTo(100, 1e-6)); // base 100 sin IGV
+    expect(total(h), closeTo(118, 1e-6)); // cambiar el tipo de IGV no cambia el cobro
+    expect(h.ref.sink.ticket.totalIgv ?? 0, 0);
     h.setCantidadProductSale(0, 2);
-    expect(total(h), closeTo(200, 1e-6));
+    expect(total(h), closeTo(236, 1e-6));
+    h.setAfectacionIgvProductSale(0, '10');
+    expect(total(h), closeTo(236, 1e-6));
   });
 
   test('H5 costo de la línea S/40: PEN→USD→PEN vuelve a 40 (TC 4)', () {
