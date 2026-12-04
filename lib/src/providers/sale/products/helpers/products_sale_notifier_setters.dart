@@ -380,12 +380,14 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
           ));
       }
       if (state.productsSales[i].producto != null) {
-        final precioCompra = state.productsSales[i].precioCompraUnitario ?? 
-                             state.productsSales[i].producto!.precioCompraUnidad ?? 0;
+        // El costo se convierte desde el catálogo, como al agregar, no desde un costo ya convertido.
+        final producto = state.productsSales[i].producto!;
+        final costoCatalogo = producto.precioCompra ?? producto.precioCompraUnidad;
+        final precioCompra = costoCatalogo ?? state.productsSales[i].precioCompraUnitario ?? 0;
         state = setPurchasePriceExchange(
             currencies: state.currencies,
             currency: state.currency!,
-            monedaOrigen: monedaOriginal,
+            monedaOrigen: costoCatalogo != null ? producto.moneda ?? monedaOriginal : monedaOriginal,
             monedaDestino: codigoMoneda,
             monto: precioCompra,
             state: state,
@@ -697,10 +699,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         (sesion.config!.porcentajeRecargoPorItem ?? 0.0).toDouble();
 
     // Conserva la representación histórica de la tarifa; la afectación de la línea determina su IGV.
-    double bruto = conviertePrecioRegistrado(product) ? rawPrecio * factorCatalogo : rawPrecio;
+    double importeCatalogo = conviertePrecioRegistrado(product) ? rawPrecio * factorCatalogo : rawPrecio;
     if (porcentajeRecargo > 0) {
-      bruto = precioSinRecargoPorItem(bruto, igv, porcentajeRecargo);
+      importeCatalogo = precioSinRecargoPorItem(importeCatalogo, igv, porcentajeRecargo);
     }
+    // En vista neta, la tarifa registrada con IGV se interpreta igual que al agregar el producto.
+    final comoAlta = !state.incIgv && !conviertePrecioRegistrado(product) && !productoConEnvase(product, sesion);
+    final bruto = comoAlta ? _brutoCatalogoEnModoNeto(ticketDetail, sesion, importeCatalogo) : importeCatalogo;
     final lineas = [...state.productsSales];
     lineas[index] = _convertirTarifaBruta(ticketDetail.copyWith(
       reemplazarAtribucionPrecio: true,
