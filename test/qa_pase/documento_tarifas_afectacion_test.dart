@@ -34,7 +34,7 @@ void main() {
           final r = reabrir(nueva(), conservarPactos: false, comercial: comercial, recargo: recargo);
           r.setCantidadProductSale(0, 2);
           esperar(r, min(2), paso: '2 uds');
-        }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+        });
 
         test('venta reabierta: 1→5→1 recupera el cobro guardado. $caso', () {
           final r = reabrir(nueva(), conservarPactos: false, comercial: comercial, recargo: recargo);
@@ -42,7 +42,7 @@ void main() {
           esperar(r, may(5), paso: '5 uds');
           r.setCantidadProductSale(0, 1);
           esperar(r, min(1), paso: 'vuelta a 1 ud');
-        }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+        });
 
         test('venta reabierta en mayoreo (5 uds): bajar a 1 da el minorista del alta. $caso', () {
           final o = nueva();
@@ -53,7 +53,7 @@ void main() {
           esperar(r, may(6), paso: '6 uds');
           r.setCantidadProductSale(0, 1);
           esperar(r, min(1), paso: '1 ud');
-        }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+        });
 
         test('venta reabierta: agregar otra unidad del mismo SKU conserva el unitario. $caso', () {
           final r = reabrir(nueva(), conservarPactos: false, comercial: comercial, recargo: recargo);
@@ -61,7 +61,7 @@ void main() {
           final t = r.ref.sink.ticket.totalVenta!;
           // Una sola línea con 2 uds o dos líneas de 1 ud: el cobro es el de 2 uds minoristas.
           expect(t, closeTo(min(2).total, 1e-6));
-        }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+        });
 
         // ── Cotización convertida a venta / pedido existente: precio pactado ──
         for (final modo in [SaleMode.createVenta, SaleMode.editCotizacion, SaleMode.editPedido]) {
@@ -110,7 +110,7 @@ void main() {
             h.precioComercial(0, p.preciosVenta!.first);
             expect(h.snapshot.productsSales.single.productoPrecioId, 41);
             esperar(h, min(1), paso: 'A otra vez');
-          }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+          });
 
           test('dos tarifas distintas con igual importe de catálogo cobran lo mismo. $caso', () {
             final h = venta(incIgv: !altaNeta, comercial: true, recargo: recargo);
@@ -119,7 +119,7 @@ void main() {
             h.precioComercial(0, otra);
             expect(h.snapshot.productsSales.single.productoPrecioId, 43);
             esperar(h, min(1), paso: 'B, mismo importe de catálogo que A');
-          }, skip: altaNeta ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+          });
 
           test('reaplicar la misma tarifa tras moneda y vista conserva el cobro. $caso', () {
             final h = nueva();
@@ -206,7 +206,7 @@ void main() {
                 reason: 'cambiar cantidad dentro del tramo conserva el unitario exonerado');
             expect(a.ref.sink.ticket.totalVenta, closeTo(b.ref.sink.ticket.totalVenta!, 1e-6),
                 reason: 'el orden de las operaciones no cambia el cobro');
-          }, skip: !comercial ? 'Pendiente de decisión (preexistente en d802ed6a): ver output/qa-pase-claude-2026-12-04/INFORME.md' : null);
+          });
         }
       }
     }

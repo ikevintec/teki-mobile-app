@@ -97,12 +97,11 @@ class Esperado {
   String toString() => 'total=$total igv=$igv cargos=$cargos';
 }
 
-/// Minorista del caso histórico. Alta sin «Inc. IGV»: 118 es base, IGV 21,24,
-/// total 139,24 (con recargo: + 11,80 = 151,04). Alta con «Inc. IGV»: 118 es
-/// el cobro (base 100, IGV 18; con recargo tarifa 128 = 100 + 18 + 10).
-Esperado minorista(double q, double recargo, {bool altaNeta = true}) => altaNeta
-    ? Esperado(q * (recargo == 0 ? 139.24 : 151.04), q * 21.24, q * (recargo == 0 ? 0 : 11.8))
-    : Esperado(q * (recargo == 0 ? 118 : 128), q * 18, q * (recargo == 0 ? 0 : 10));
+/// Minorista: «Inc. IGV» solo elige el campo que se edita, así que 118 es el
+/// cobro en ambas vistas (base 100, IGV 18; con recargo tarifa 128 = 100 + 18 + 10).
+/// [altaNeta] se conserva para leer en cada prueba con qué vista se agregó.
+Esperado minorista(double q, double recargo, {bool altaNeta = true}) =>
+    Esperado(q * (recargo == 0 ? 118 : 128), q * 18, q * (recargo == 0 ? 0 : 10));
 
 /// Mayoreo: la tarifa es el cobro final por unidad (incluye IGV y recargo).
 /// Sin recargo: IGV = 18/118 del cobro. Con 10 %: base = cobro/1,28; IGV 18 %; recargo 10 %.

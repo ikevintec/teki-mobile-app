@@ -198,14 +198,11 @@ void main() {
         });
 
         // Estado final distinto del alta: todas las órdenes de las mismas operaciones coinciden.
-        // B (S/50) se cobra según la vista vigente AL AGREGARLO (regla del alta):
-        // vista neta: 50 es base (+18 % = 59); vista con IGV: 50 es el cobro.
+        // B (S/50) cobra su tarifa sea cual sea la vista vigente al agregarlo.
         // Con recargo 10 % la tarifa 50 lleva el recargo dentro: base = 50/1,28.
         Esperado esperadoB(bool vistaNeta) => recargo == 0
-            ? (vistaNeta ? const Esperado(59, 9, 0) : const Esperado(50, 50 * 18 / 118, 0))
-            : (vistaNeta
-                ? const Esperado(59, 50 / 1.28 * 1.18 * .18, 50 / 1.28 * 1.18 * .10)
-                : const Esperado(50, 50 / 1.28 * .18, 50 / 1.28 * .10));
+            ? const Esperado(50, 50 * 18 / 118, 0)
+            : const Esperado(50, 50 / 1.28 * .18, 50 / 1.28 * .10);
         bool? vistaNetaAlAgregarB;
         final ops = [
           Paso('6 uds', (h) => h.setCantidadProductSale(0, 6)),

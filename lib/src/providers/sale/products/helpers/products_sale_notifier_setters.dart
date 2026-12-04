@@ -224,11 +224,14 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     calculoTotal();
   }
 
+  /// «Inc. IGV» solo elige el campo que se edita: la tarifa registrada con IGV
+  /// cobra lo mismo en ambas vistas. Sin la bandera se conserva la conversión
+  /// del catálogo anterior.
   double _brutoCatalogoEnModoNeto(TicketDetail linea, SesionState sesion, double importe) {
+    if (!conviertePrecioRegistrado(linea.producto!)) return importe;
     final factorCatalogo = 1 + (sesion.config?.igv ?? 0);
     final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? factorCatalogo : 1.0;
-    final base = conviertePrecioRegistrado(linea.producto!) ? importe / factorCatalogo : importe;
-    return base * factorIgv;
+    return importe / factorCatalogo * factorIgv;
   }
 
   /// Cambia la modalidad del envase retornable de una línea (canje, venta con
@@ -294,12 +297,6 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         !conCanje && _esTarifaDelAlta(producto, sesion, cantidad, precioAplicado);
     final price = vuelveATarifaDelAlta ? _brutoCatalogoEnModoNeto(line, sesion, importeCatalogo) : importeCatalogo;
     final tipo = comercial?.tipo(precioAplicado?.tipoComercialId);
-    final tipoIgv = catalogo07.firstWhere(
-      (tipo) => tipo['codigo'] == line.codigoTipoAfectacionIgv,
-    );
-    final factorIgv = tipoIgv['codigoRelacionado'] == '1001'
-        ? 1 + (sesion.config?.igv ?? 0)
-        : 1.0;
     final precioConvertido = exchange(
       Exchance(
         codigoMonedaOrigen: line.producto!.moneda ?? 'PEN',
@@ -319,9 +316,10 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       precioReferencia: precioAplicado?.precio,
       origenPrecio: 'AUTOMATICO',
     ) : line.copyWith(origenPrecio: productoConEnvase(producto, sesion) ? 'AUTOMATICO' : line.origenPrecio);
+    final campos = _camposDesdeBruto(line, sesion, precioConvertido);
     return linea.copyWith(
-      precioVentaUnitario: precioConvertido,
-      valorUnitario: precioConvertido / factorIgv,
+      precioVentaUnitario: campos.precio,
+      valorUnitario: campos.valor,
       montoOriginal: price,
       montoOriginalEsBruto: true,
       monedaOriginal: producto.moneda ?? 'PEN',
@@ -494,7 +492,10 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final esGravadoAhora = esGravado(codigoAfectacion);
     final brutoAnterior = existingTicketDetail.montoOriginal;
     double? brutoActualizado;
-    if (!state.incIgv && existingTicketDetail.montoOriginalEsBruto && brutoAnterior != null && eraGravado != esGravadoAhora) {
+    // Línea libre o envase: el bruto sigue a la afectación de la línea; en el resto lo fija el catálogo.
+    final sigueLinea = existingTicketDetail.producto == null || productoConEnvase(existingTicketDetail.producto, _sesionComercial);
+    if (!state.incIgv && sigueLinea && existingTicketDetail.montoOriginalEsBruto
+        && brutoAnterior != null && eraGravado != esGravadoAhora) {
       final factor = 1 + (_sesionComercial.config?.igv ?? 0);
       brutoActualizado = esGravadoAhora ? brutoAnterior * factor : brutoAnterior / factor;
     }
@@ -703,9 +704,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     if (porcentajeRecargo > 0) {
       importeCatalogo = precioSinRecargoPorItem(importeCatalogo, igv, porcentajeRecargo);
     }
-    // En vista neta, la tarifa registrada con IGV se interpreta igual que al agregar el producto.
-    final comoAlta = !state.incIgv && !conviertePrecioRegistrado(product) && !productoConEnvase(product, sesion);
-    final bruto = comoAlta ? _brutoCatalogoEnModoNeto(ticketDetail, sesion, importeCatalogo) : importeCatalogo;
+    final bruto = importeCatalogo;
     final lineas = [...state.productsSales];
     lineas[index] = _convertirTarifaBruta(ticketDetail.copyWith(
       reemplazarAtribucionPrecio: true,
@@ -715,21 +714,30 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     reemplazarLineasComerciales(lineas);
   }
 
+  /// Campos de precio para un importe final de catálogo, ya en la moneda de venta.
+  ({double precio, double valor}) _camposDesdeBruto(TicketDetail linea, SesionState sesion, double bruto) {
+    final conIgv = 1 + (sesion.config?.igv ?? 0);
+    final factorLinea = esGravado(linea.codigoTipoAfectacionIgv) ? conIgv : 1.0;
+    if (state.incIgv) return (precio: bruto, valor: bruto / factorLinea);
+    final valor = bruto / (esGravado(afectacionVistaNeta(linea, sesion)) ? conIgv : 1.0);
+    return (precio: valor * factorLinea, valor: valor);
+  }
+
   TicketDetail _convertirTarifaBruta(TicketDetail linea, double bruto) {
     final sesion = _sesionComercial;
-    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
     final monedaOrigen = linea.producto?.moneda ?? state.currency!.codigoMoneda!;
     final convertido = exchange(Exchance(
       codigoMonedaOrigen: monedaOrigen,
       codigoMonedaDestino: state.currency!.codigoMoneda!,
       montoOrigen: bruto,
     ), state.currencies);
+    final campos = _camposDesdeBruto(linea, sesion, convertido);
     return linea.copyWith(
       monedaOriginal: monedaOrigen,
       montoOriginal: bruto,
       montoOriginalEsBruto: true,
-      precioVentaUnitario: convertido,
-      valorUnitario: convertido / factorIgv,
+      precioVentaUnitario: campos.precio,
+      valorUnitario: campos.valor,
     );
   }
 

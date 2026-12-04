@@ -350,7 +350,8 @@ void main() {
         h.setProductsSales(producto, null);
         final detalle = h.snapshot.productsSales.single;
         final ticket = h.ref.sink.ticket;
-        final totalUnitario = recargo == 0 ? 139.24 : 151.04;
+        // «Inc. IGV» apagado no cambia el cobro: la tarifa ya es el precio final.
+        final totalUnitario = recargo == 0 ? 118.0 : 128.0;
         expect(ticket.totalVenta, closeTo(totalUnitario, 1e-8));
 
         final cantidad = accion == 'reaplicar' ? 1 : 2;
@@ -406,7 +407,7 @@ void main() {
           h.setProductsSales(producto, null);
           final lineaInicial = h.snapshot.productsSales.single;
           final ticketInicial = h.ref.sink.ticket;
-          final totalInicial = recargo == 0 ? 139.24 : 151.04;
+          final totalInicial = recargo == 0 ? 118.0 : 128.0;
           expect(ticketInicial.totalVenta, closeTo(totalInicial, 1e-8));
 
           h.setCantidadProductSale(0, 5);

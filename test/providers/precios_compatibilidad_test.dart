@@ -27,7 +27,7 @@ void main() {
               preciosIncluidoIgv: incluidos, porcentajeRecargoPorItem: 0, permitirRetornoEnvase: false));
             h.setProductsSales(item, null);
             final divisor = moneda == 'PEN' ? 1 : 4;
-            final esperado = (incluidos ? (flag == true ? 15 : 17.7) : (afectacion == '10' ? 17.7 : 15)) / divisor;
+            final esperado = (flag == true ? 15 : (incluidos || afectacion == '10' ? 17.7 : 15)) / divisor;
             expect(h.ref.sink.ticket.totalVenta, closeTo(esperado, 1e-8));
             expect(h.ref.sink.ticket.totalIgv ?? 0, closeTo(afectacion == '10' ? esperado - esperado / 1.18 : 0, 1e-8));
             expect(precioCobroCatalogo(item, 15, incluyeIgv: incluidos) / divisor, closeTo(esperado, 1e-8));
@@ -68,7 +68,8 @@ void main() {
         addTearDown(h.dispose);
         h.setProductsSales(item, null);
         final divisor = moneda == 'PEN' ? 1 : 4;
-        final minorista = incluidos ? 15.0 : 17.7;
+        // La tarifa registrada con IGV cobra lo mismo con o sin «Inc. IGV».
+        const minorista = 15.0;
         expect(h.ref.sink.ticket.totalVenta, closeTo(minorista / divisor, 1e-8));
         h.setCantidadProductSale(0, 6);
         expect(h.ref.sink.ticket.totalVenta, closeTo(8 * 6 / divisor, 1e-8));

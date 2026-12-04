@@ -14,9 +14,10 @@ double precioCobroCatalogo(Product product, double precio, {double igv = 0.18,
   final convertido = precio * (conviertePrecioRegistrado(product) ? factor : 1);
   if (incluyeIgv) return convertido;
   final envase = retornoEnvase && product.envaseRetornable == true && product.productoEnvase?.id != null;
-  final valor = envase || conviertePrecioRegistrado(product) ? convertido / factor : convertido;
   final afectacion = (office?.codigoAfectacionPorDefecto?.isNotEmpty ?? false)
       ? office!.codigoAfectacionPorDefecto : product.tipoAfectacion;
+  // La tarifa registrada con IGV cobra lo mismo en ambas vistas.
+  final valor = envase || conviertePrecioRegistrado(product) || esGravado(afectacion) ? convertido / factor : convertido;
   return esGravado(afectacion) ? valor * factor : valor;
 }
 

@@ -17,9 +17,9 @@ void main() {
           final caso = 'comercial=$comercial igv=$flag afectación=$afectacion altaNeta=$altaNeta';
           // Tarifa 15, mayoreo 8 desde 5 uds. Regla vigente del alta (precios_compatibilidad_test):
           //  vista con IGV: igv=true cobra 15; si no, 15·1,18 = 17,70.
-          //  vista neta: gravado cobra 15 + 18 % = 17,70; exonerado/inafecto 15.
+          //  vista neta: igual, salvo exonerado/inafecto sin la bandera, que cobra 15 (formato anterior).
           // Mayoreo: la tarifa registrada es el cobro (8 con igv=true; 8·1,18 = 9,44 si no).
-          final unitario = altaNeta ? (afectacion == '10' ? 17.7 : 15.0) : (flag == true ? 15.0 : 17.7);
+          final unitario = flag == true ? 15.0 : (altaNeta && afectacion != '10' ? 15.0 : 17.7);
           final unitarioMayoreo = flag == true ? 8.0 : 9.44;
           Esperado e(double cobro) => Esperado(cobro, afectacion == '10' ? cobro * 18 / 118 : 0, 0);
           Product producto() => Product(id: 10, moneda: 'PEN', igv: flag, tipoAfectacion: afectacion, precioCompra: 4,
