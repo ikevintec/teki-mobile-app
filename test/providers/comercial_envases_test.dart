@@ -196,6 +196,87 @@ void main() {
     expect(h.snapshot.productsSales.single.origenPrecio, 'AUTOMATICO');
   });
 
+  for (final moneda in ['PEN', 'USD']) {
+    test('la tarifa comercial conserva moneda y base al aplicar en $moneda', () {
+      final h = SaleHarness(initial(testLine(), incIgv: false, moneda: moneda).copyWith(productsSales: []));
+      addTearDown(h.dispose);
+      h.ref.session = testSesion.copyWith(comercial: context);
+      h.ref.sink.ticket = h.ref.sink.ticket.copyWith(tipoPrecioCabeceraId: 1);
+      final tarifa = ProductPrice(id: 41, tipoComercialId: 1, tipoPrecio: 'POR_DEFECTO', precio: 118);
+      h.setProductsSales(item.copyWith(
+        envaseRetornable: false, tipoAfectacion: '10', igv: true, preciosVenta: [tarifa],
+      ), null);
+      h.precioComercial(0, tarifa);
+      if (moneda == 'PEN') {
+        expect(h.snapshot.productsSales.single.valorUnitario, closeTo(100, 1e-8));
+        h.syncAllProductsFromForms([{'quantity': 1, 'price': 100.0}]);
+        h.setCurrency('USD');
+      }
+      final linea = h.snapshot.productsSales.single;
+      expect(linea.valorUnitario, closeTo(25, 1e-8));
+      expect(h.ref.sink.ticket.totalVenta, closeTo(29.5, 1e-8));
+      expect(linea.tipoComercialId, 1);
+      expect(linea.productoPrecioId, 41);
+      expect(linea.origenPrecio, 'ACCIONES');
+      h.setCurrency('PEN');
+      expect(h.snapshot.productsSales.single.valorUnitario, closeTo(100, 1e-8));
+      expect(h.ref.sink.ticket.totalVenta, closeTo(118, 1e-8));
+    });
+  }
+
+  for (final tarifaElegida in [false, true]) {
+    test('canje gravado conserva importe al alternar IGV y moneda (elegida=$tarifaElegida)', () {
+      final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+      addTearDown(h.dispose);
+      h.setProductsSales(item.copyWith(tipoAfectacion: '10'), null);
+      if (tarifaElegida) h.applySpecificPrice(0, 12);
+      expect(h.ref.sink.ticket.totalVenta, closeTo(12, 1e-8));
+      h.setIncIgv(false);
+      expect(h.ref.sink.ticket.totalVenta, closeTo(12, 1e-8));
+      h.setCurrency('USD');
+      expect(h.ref.sink.ticket.totalVenta, closeTo(3, 1e-8));
+      h.setIncIgv(true);
+      h.setCurrency('PEN');
+      expect(h.ref.sink.ticket.totalVenta, closeTo(12, 1e-8));
+    });
+  }
+
+  test('mayoreo automático de producto gravado mantiene base y total al cambiar moneda', () {
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(
+      envaseRetornable: false, tipoAfectacion: '10', igv: false,
+      preciosVenta: [
+        ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 100),
+        ProductPrice(tipoPrecio: 'MAYOREO', precio: 80, unidadesMayoreo: 5),
+      ],
+    ), null);
+    h.setCantidadProductSale(0, 5);
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(80, 1e-8));
+    expect(h.ref.sink.ticket.totalVenta, closeTo(472, 1e-8));
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(20, 1e-8));
+    expect(h.ref.sink.ticket.totalVenta, closeTo(118, 1e-8));
+    h.setCantidadProductSale(0, 1);
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(25, 1e-8));
+    h.setCurrency('PEN');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(118, 1e-8));
+  });
+
+  test('cambiar la afectación de un canje en modo neto conserva la base al convertir', () {
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(item.copyWith(tipoAfectacion: '10'), null);
+    h.applySpecificPrice(0, 11.8);
+    h.setAfectacionIgvProductSale(0, '20');
+    h.setCurrency('USD');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(2.5, 1e-8));
+    expect(h.ref.sink.ticket.totalIgv, 0);
+    h.setAfectacionIgvProductSale(0, '10');
+    h.setCurrency('PEN');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(11.8, 1e-8));
+  });
+
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
     final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
     addTearDown(h.dispose);

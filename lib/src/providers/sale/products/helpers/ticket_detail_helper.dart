@@ -174,7 +174,7 @@ ProductsSaleState setPriceExchange({
   required int index,
   required SesionState sesion,
   bool montoEnBaseDeVenta = false,
-  bool montoBrutoDeTarifa = false,
+  bool montoBruto = false,
 }) {
   final product = state.productsSales[index].producto;
   final Exchance tipoCambioRequest = Exchance(
@@ -186,7 +186,7 @@ ProductsSaleState setPriceExchange({
   if (state.incIgv) {
     return setPrice(state, index, precioVentaUnitario, true, false);
   } else {
-    if (montoBrutoDeTarifa) {
+    if (montoBruto) {
       final afectacion = state.productsSales[index].codigoTipoAfectacionIgv;
       final factorIgv = esGravado(afectacion) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
       return setPrice(state, index, precioVentaUnitario / factorIgv, false, false);

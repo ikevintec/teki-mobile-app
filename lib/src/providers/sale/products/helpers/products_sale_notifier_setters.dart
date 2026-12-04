@@ -77,8 +77,12 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final updatedProductsSales = productsSales.map((product) {
       final tienePrecioDeOrigen = product.detalleOrigenId != null || product.tipoComercialId != null ||
           product.productoPrecioId != null || product.origenPrecio != null;
+      final importeGuardado = monedaOrigen != null && product.comandaDetalle == null && product.producto?.id != null
+          ? product.precioVentaUnitario : null;
       return product.copyWith(
         monedaOriginal: monedaOrigen ?? product.monedaOriginal,
+        montoOriginal: importeGuardado,
+        montoOriginalEsBruto: importeGuardado != null ? true : null,
         // Retornables cargados (edición o venta desde cotización) conservan su
         // precio negociado al cambiar cantidad o modalidad (paridad web).
         precioManual: product.precioManual ||
@@ -299,8 +303,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     return linea.copyWith(
       precioVentaUnitario: precioConvertido,
       valorUnitario: precioConvertido / factorIgv,
-      montoOriginal: state.incIgv ? price : price / factorIgv,
-      monedaOriginal: line.producto!.moneda ?? 'PEN',
+      montoOriginal: price,
+      montoOriginalEsBruto: true,
+      monedaOriginal: producto.moneda ?? 'PEN',
     );
   }
 
@@ -310,10 +315,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       if (index != null && i == index) continue;
       final linea = state.productsSales[i];
       final retornable = manejaEnvaseRetornable(linea.producto, sesion, isQuotation: _isQuotation);
-      final montoBrutoDeTarifa = !retornable && linea.origenPrecio == 'ACCIONES' &&
-          linea.tipoComercialId == null && linea.productoPrecioId == null;
       final precioDeLinea = linea.origenPrecio == 'MANUAL' || linea.origenPrecio == 'PACTADO';
-      final montoAnterior = state.incIgv || montoBrutoDeTarifa ? linea.precioVentaUnitario! : linea.valorUnitario!;
+      final montoBruto = !precioDeLinea && linea.montoOriginalEsBruto;
+      final montoAnterior = state.incIgv || montoBruto ? linea.precioVentaUnitario! : linea.valorUnitario!;
       final montoOriginal = precioDeLinea ? montoAnterior : linea.montoOriginal ?? montoAnterior;
       final monedaOriginal = linea.monedaOriginal ?? linea.producto?.moneda ?? state.currency!.codigoMoneda!;
       if (!precioDeLinea && linea.montoOriginal == null) {
@@ -329,7 +333,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
           state: state,
           index: i,
           sesion: sesion,
-          montoBrutoDeTarifa: montoBrutoDeTarifa,
+          montoBruto: montoBruto,
           // Un precio manual o pactado ya usa la base del documento.
           montoEnBaseDeVenta: retornable || precioDeLinea,
       );
@@ -424,11 +428,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         ? line.copyWith(
             precioVentaUnitario: precio,
             montoOriginal: precio,
+            montoOriginalEsBruto: false,
             monedaOriginal: state.currency!.codigoMoneda,
             precioManual: true)
         : line.copyWith(
             valorUnitario: precio,
             montoOriginal: precio,
+            montoOriginalEsBruto: false,
             monedaOriginal: state.currency!.codigoMoneda,
             precioManual: true);
     state = state.copyWith(
@@ -443,8 +449,17 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   /// inafecto, exportación, gratuitas) con las mismas reglas que la web.
   void setAfectacionIgvProductSale(int index, String codigoAfectacion) {
     final existingTicketDetail = state.productsSales[index];
+    final eraGravado = esGravado(existingTicketDetail.codigoTipoAfectacionIgv);
+    final esGravadoAhora = esGravado(codigoAfectacion);
+    final brutoAnterior = existingTicketDetail.montoOriginal;
+    double? brutoActualizado;
+    if (!state.incIgv && existingTicketDetail.montoOriginalEsBruto && brutoAnterior != null && eraGravado != esGravadoAhora) {
+      final factor = 1 + (_sesionComercial.config?.igv ?? 0);
+      brutoActualizado = esGravadoAhora ? brutoAnterior * factor : brutoAnterior / factor;
+    }
     final updatedTicketDetail = existingTicketDetail.copyWith(
       codigoTipoAfectacionIgv: codigoAfectacion,
+      montoOriginal: brutoActualizado,
     );
     state = state.copyWith(
       productsSales: List.from(state.productsSales)
@@ -504,6 +519,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
             ? existingTicketDetail.copyWith(
                 precioVentaUnitario: precio,
                 montoOriginal: precioEditado ? precio : null,
+                montoOriginalEsBruto: precioEditado ? false : null,
                 monedaOriginal: precioEditado ? state.currency!.codigoMoneda : null,
                 descripcion: description,
                 cantidad: quantity,
@@ -513,6 +529,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
             : existingTicketDetail.copyWith(
                 valorUnitario: precio,
                 montoOriginal: precioEditado ? precio : null,
+                montoOriginalEsBruto: precioEditado ? false : null,
                 monedaOriginal: precioEditado ? state.currency!.codigoMoneda : null,
                 descripcion: description,
                 cantidad: quantity,
@@ -637,7 +654,6 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
 
     final igv = (sesion.config!.igv ?? 0.0).toDouble();
     final factorCatalogo = 1 + igv;
-    final factorIgv = esGravado(ticketDetail.codigoTipoAfectacionIgv) ? factorCatalogo : 1.0;
     final porcentajeRecargo =
         (sesion.config!.porcentajeRecargoPorItem ?? 0.0).toDouble();
 
@@ -646,25 +662,31 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     if (porcentajeRecargo > 0) {
       bruto = bruto / (factorCatalogo + porcentajeRecargo / 100) * factorCatalogo;
     }
-    final monedaOrigen = product.moneda ?? state.currency!.codigoMoneda!;
+    final lineas = [...state.productsSales];
+    lineas[index] = _convertirTarifaBruta(ticketDetail.copyWith(
+      reemplazarAtribucionPrecio: true,
+      origenPrecio: product.id == null ? ticketDetail.origenPrecio : 'ACCIONES',
+    ), bruto);
+    reemplazarLineasComerciales(lineas);
+  }
+
+  TicketDetail _convertirTarifaBruta(TicketDetail linea, double bruto) {
+    final sesion = _sesionComercial;
+    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
+    final monedaOrigen = linea.producto?.moneda ?? state.currency!.codigoMoneda!;
     final convertido = exchange(Exchance(
       codigoMonedaOrigen: monedaOrigen,
       codigoMonedaDestino: state.currency!.codigoMoneda!,
       montoOrigen: bruto,
     ), state.currencies);
-    final lineas = [...state.productsSales];
-    lineas[index] = ticketDetail.copyWith(
-      reemplazarAtribucionPrecio: true,
-      origenPrecio: product.id == null ? ticketDetail.origenPrecio : 'ACCIONES',
+    return linea.copyWith(
       precioManual: true,
       monedaOriginal: monedaOrigen,
-      montoOriginal: !state.incIgv && manejaEnvaseRetornable(product, sesion, isQuotation: _isQuotation)
-          ? bruto / factorIgv : bruto,
+      montoOriginal: bruto,
+      montoOriginalEsBruto: true,
       precioVentaUnitario: convertido,
       valorUnitario: convertido / factorIgv,
     );
-    state = state.copyWith(productsSales: lineas);
-    calculoTotal();
   }
 
   /// Reutiliza altas/cálculo actuales y restaura el carrito completo si una línea ya no es utilizable.
@@ -693,19 +715,18 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final sesion = _sesionComercial;
     final tipo = sesion.comercial?.tipo(precio.tipoComercialId);
     final igv = sesion.config?.igv ?? 0;
-    // Como price.dart y la web: igv nulo también suma IGV, solo en un gravado.
-    final sumaIgv = actual.producto != null && conviertePrecioRegistrado(actual.producto!);
-    final unitario = (precio.precio ?? 0) * (sumaIgv ? 1 + igv : 1);
-    // Un exonerado o inafecto no lleva IGV: su valor unitario es el mismo precio.
-    final gravado = esGravado(actual.producto?.tipoAfectacion);
-    final valorUnitario = unitario / (gravado ? 1 + igv : 1);
-    final retornable = manejaEnvaseRetornable(actual.producto, sesion, isQuotation: _isQuotation);
+    final requiereConversion = actual.producto != null && conviertePrecioRegistrado(actual.producto!);
+    final bruto = (precio.precio ?? 0) * (requiereConversion ? 1 + igv : 1);
     final lineas = [...state.productsSales];
-    lineas[index] = actual.copyWith(precioVentaUnitario:unitario,
-      valorUnitario:valorUnitario, montoOriginal:retornable && !state.incIgv ? valorUnitario : unitario, precioManual:true,
-      tipoComercialId:precio.tipoComercialId, tipoComercialNombre:tipo?['nombre'] as String?,
-      tipoComercialCategoria:tipo?['categoria'] as String?,productoPrecioId:precio.id,
-      precioReferencia:precio.precio,origenPrecio:'ACCIONES');
+    lineas[index] = _convertirTarifaBruta(actual.copyWith(
+      reemplazarAtribucionPrecio: true,
+      tipoComercialId: precio.tipoComercialId,
+      tipoComercialNombre: tipo?['nombre'] as String?,
+      tipoComercialCategoria: tipo?['categoria'] as String?,
+      productoPrecioId: precio.id,
+      precioReferencia: precio.precio,
+      origenPrecio: 'ACCIONES',
+    ), bruto);
     reemplazarLineasComerciales(lineas);
   }
 

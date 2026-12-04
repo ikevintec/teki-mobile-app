@@ -87,6 +87,8 @@ class TicketDetail {
   final DateTime? deletedOn;
   //Borrar de ser necesario
   final double? montoOriginal;
+  // Referencia bruta resuelta en la moneda de origen. Los documentos guardados se reconstruyen al cargar.
+  final bool montoOriginalEsBruto;
   final bool? tieneImpuestoBolsas;
   final double? porcentajeDescuentoGlobal;
   final double? porcentajeOtrosCargos;
@@ -167,6 +169,7 @@ class TicketDetail {
       this.deleteBy,
       this.deletedOn,
       this.montoOriginal,
+      this.montoOriginalEsBruto = false,
       this.tieneImpuestoBolsas,
       this.porcentajeDescuentoGlobal,
       this.porcentajeOtrosCargos,
@@ -442,6 +445,7 @@ id: json['id'],
     int? deleteBy,
     DateTime? deletedOn,
     double? montoOriginal,
+    bool? montoOriginalEsBruto,
     bool? tieneImpuestoBolsas,
     double? porcentajeDescuentoGlobal,
     double? porcentajeOtrosCargos,
@@ -527,6 +531,7 @@ id: id ?? this.id,
       deleteBy: deleteBy ?? this.deleteBy,
       deletedOn: deletedOn ?? this.deletedOn,
       montoOriginal: montoOriginal ?? this.montoOriginal,
+      montoOriginalEsBruto: montoOriginalEsBruto ?? this.montoOriginalEsBruto,
       tieneImpuestoBolsas: tieneImpuestoBolsas ?? this.tieneImpuestoBolsas,
       porcentajeDescuentoGlobal:
           porcentajeDescuentoGlobal ?? this.porcentajeDescuentoGlobal,
