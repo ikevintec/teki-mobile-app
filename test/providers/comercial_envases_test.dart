@@ -20,6 +20,39 @@ void main() {
       ProductPrice(id: 30, tipoPrecio: 'POR_DEFECTO', precio: 30, tipoComercialId: 1),
       ProductPrice(id: 24, tipoPrecio: 'MAYOREO', precio: 24, unidadesMayoreo: 5, tipoComercialId: 2),
     ]);
+  test('canje tradicional ignora canales exclusivos y umbrales inválidos', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    final catalogo = item.copyWith(preciosVenta: [
+      ...item.preciosVenta!,
+      ProductPrice(tipoPrecio: 'MAYOREO', precio: 2, paraCanje: true),
+      ProductPrice(tipoPrecio: 'MAYOREO', precio: 3, paraCanje: true, unidadesMayoreo: 0),
+    ]);
+    h.setProductsSales(catalogo, null);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(12, 1e-8));
+    h.setCantidadProductSale(0, 5);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(50, 1e-8));
+  });
+
+  test('canje manual sin tipo o tarifa conserva importe al reconstruir el borrador', () {
+    final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.ref.session = testSesion.copyWith(comercial: context);
+    h.agregarProductoConPrecioManual(item, 19);
+    final manual = h.snapshot.productsSales.single;
+    expect(manual.toJson()['origenPrecio'], 'MANUAL');
+    expect(manual.tipoComercialId, isNull);
+    expect(manual.productoPrecioId, isNull);
+
+    h.setProductsSaleEntity([manual.copyWith(precioManual: false)], conservarPactos: false);
+    h.setModoEnvase(0, ModoEnvase.prestamo);
+    h.setCantidadProductSale(0, 6);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(114, 1e-8));
+    h.restablecerPrecioEnvase(0);
+    expect(h.snapshot.productsSales.single.origenPrecio, 'AUTOMATICO');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(60, 1e-8));
+  });
+
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
     final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
     addTearDown(h.dispose);

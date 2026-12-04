@@ -75,6 +75,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   void setProductsSaleEntity(List<TicketDetail> productsSales, {String? monedaOrigen,bool conservarPactos=true}) {
     final sesion = _sesionComercial;
     final updatedProductsSales = productsSales.map((product) {
+      final tieneAtribucion = product.tipoComercialId != null || product.productoPrecioId != null || product.origenPrecio != null;
       return product.copyWith(
         monedaOriginal: monedaOrigen ?? product.monedaOriginal,
         // Retornables cargados (edición o venta desde cotización) conservan su
@@ -82,7 +83,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
         precioManual: product.precioManual ||
             (conservarPactos && ref.read(ticketProvider).isPedido) ||
             productoConEnvase(product.producto, sesion),
-        origenPrecio: conservarPactos && product.tipoComercialId != null && product.esBonificacion != true ? 'PACTADO' : product.origenPrecio,
+        origenPrecio: conservarPactos && tieneAtribucion && product.esBonificacion != true ? 'PACTADO' : product.origenPrecio,
       );
     }).toList();
     state = state.copyWith(productsSales: updatedProductsSales);
@@ -232,7 +233,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       devolvioEnvase: modo == ModoEnvase.canje,
       prestamoEnvase: modo == ModoEnvase.prestamo,
     );
-    if (!line.precioManual) {
+    if (!conservaPrecioAlCambiarCantidad(line, sesion)) {
       updated = _withAutomaticPrice(updated);
     }
     state = state.copyWith(
@@ -252,7 +253,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     }
     state = state.copyWith(
       productsSales: List.from(state.productsSales)
-        ..[index] = _withAutomaticPrice(line.copyWith(precioManual: false)),
+        ..[index] = _withAutomaticPrice(line.copyWith(
+          precioManual: false, reemplazarAtribucionPrecio: true,
+        )),
     );
     calculoTotal();
   }
@@ -388,7 +391,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       final line = existingTicketDetail.copyWith(cantidad: cantidad);
       state = state.copyWith(
         productsSales: List.from(state.productsSales)
-          ..[index] = conSeries(line.precioManual ? line : _withAutomaticPrice(line)),
+          ..[index] = conSeries(conservaPrecioAlCambiarCantidad(line, _sesionComercial) ? line : _withAutomaticPrice(line)),
       );
       calculoTotal();
       return;
@@ -414,7 +417,7 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
   void setPrecioProductSale(int index, double precio) {
     final existingTicketDetail = state.productsSales[index];
     if(existingTicketDetail.esBonificacion == true)return;
-    final line = existingTicketDetail.copyWith(origenPrecio: _sesionComercial.comercial?.activo == true ? 'MANUAL' : existingTicketDetail.origenPrecio);
+    final line = existingTicketDetail.copyWith(origenPrecio: existingTicketDetail.producto?.id != null ? 'MANUAL' : existingTicketDetail.origenPrecio);
     final updatedTicketDetail = state.incIgv
         ? line.copyWith(
             precioVentaUnitario: precio,
@@ -471,29 +474,28 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       final quantity = double.tryParse(formData['quantity'].toString()) ?? existingTicketDetail.cantidad ?? 1.0;
       final quantityChanged = quantity != (existingTicketDetail.cantidad ?? 1.0);
 
+      final precioActual = (state.incIgv
+              ? existingTicketDetail.precioVentaUnitario
+              : existingTicketDetail.valorUnitario) ?? 0.0;
+      final precio = formData['price'] as double? ?? precioActual;
+      final precioEditado = (precio - precioActual).abs() > 0.000001;
       TicketDetail updatedTicketDetail;
 
       // When quantity changes on a product item, recalculate price via getPriceProduct
       // so mayoreo (wholesale) tiers are applied correctly.
-      if (quantityChanged && existingTicketDetail.producto != null) {
+      if (quantityChanged && existingTicketDetail.producto != null && !precioEditado) {
         if (manejaEnvaseRetornable(existingTicketDetail.producto, sesion,
             isQuotation: _isQuotation)) {
           final line = existingTicketDetail.copyWith(
             cantidad: quantity, descripcion: description,
           );
-          updatedTicketDetail = line.precioManual ? line : _withAutomaticPrice(line);
+          updatedTicketDetail = conservaPrecioAlCambiarCantidad(line, sesion) ? line : _withAutomaticPrice(line);
         } else {
           updatedTicketDetail = _lineaConCantidad(existingTicketDetail, quantity).copyWith(descripcion: description);
         }
       } else {
-        final precio = formData['price'] as double? ?? existingTicketDetail.precioVentaUnitario ?? 0.0;
-        final precioActual = (state.incIgv
-                ? existingTicketDetail.precioVentaUnitario
-                : existingTicketDetail.valorUnitario) ??
-            0.0;
-        final precioManual = existingTicketDetail.precioManual ||
-            (precio - precioActual).abs() > 0.000001;
-        final origenPrecio = precioManual && sesion.comercial?.activo == true
+        final precioManual = existingTicketDetail.precioManual || precioEditado;
+        final origenPrecio = precioEditado && existingTicketDetail.producto?.id != null
             ? 'MANUAL'
             : existingTicketDetail.origenPrecio;
         updatedTicketDetail = state.incIgv

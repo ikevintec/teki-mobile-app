@@ -37,10 +37,11 @@ TicketDetail getTicketDetail({
       ? tarifaContenidoEnvase(product, sesion, quantity ?? 1) : null;
   final precioAplicado = precioManual == null
       ? contenido ?? comercial?.elegir(product, sesion.office?.id, quantity ?? 1) : null;
-  final tipo = comercial?.tipo(precioManual==null?precioAplicado?.tipoComercialId:comercial.cabecera);
+  final idTipo = precioManual == null ? precioAplicado?.tipoComercialId : (devolvioEnvase ? null : comercial?.cabecera);
+  final tipo = comercial?.tipo(idTipo);
   return TicketDetail(uuid: const Uuid().v4(),
     tipoPrecioInicialId: comercial?.cabecera,
-    tipoComercialId: precioManual==null?precioAplicado?.tipoComercialId:comercial?.cabecera,
+    tipoComercialId: idTipo,
     tipoComercialNombre: tipo?['nombre'] as String?,
     tipoComercialCategoria: tipo?['categoria'] as String?,
     productoPrecioId: precioAplicado?.id, precioReferencia: precioAplicado?.precio,
@@ -82,9 +83,8 @@ TicketDetail getTicketDetail({
 bool conservaPrecioAlCambiarCantidad(TicketDetail linea, SesionState sesion,
     {bool isPedido = false, bool isQuotation = false}) =>
     linea.esBonificacion == true ||
-    linea.precioManual ||
-    (linea.tipoComercialId != null &&
-        ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio));
+    ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio) ||
+    (linea.origenPrecio == null && linea.precioManual);
 
 TicketDetail changeQtyTicketDetail({
   required TicketDetail ticketDetail,
@@ -98,21 +98,19 @@ TicketDetail changeQtyTicketDetail({
     return ticketDetail.copyWith(cantidad: quantity);
   }
   sesion = sesionParaLinea(ticketDetail, sesion);
-  final newPrice = getAutomaticPrice(
-    ticketDetail.producto!,
-    sesion,
-    quantity,
-    conCanje:
-        ticketDetail.devolvioEnvase == true ||
-        ticketDetail.prestamoEnvase == true,
-  );
+  final producto = ticketDetail.producto!;
+  final conCanje = ticketDetail.devolvioEnvase == true || ticketDetail.prestamoEnvase == true;
+  final newPrice = getAutomaticPrice(producto, sesion, quantity, conCanje: conCanje);
   final comercial = sesion.comercial;
-  final precio = comercial?.activo == true ? comercial!.elegir(ticketDetail.producto!, sesion.office?.id, quantity) : null;
+  final contenido = comercial?.activo == true && conCanje ? tarifaContenidoEnvase(producto, sesion, quantity) : null;
+  final precio = contenido ?? comercial?.elegir(producto, sesion.office?.id, quantity);
   final tipo = comercial?.tipo(precio?.tipoComercialId);
   return ticketDetail.copyWith(
+    reemplazarAtribucionPrecio: comercial?.activo == true,
     tipoComercialId: precio?.tipoComercialId, tipoComercialNombre: tipo?['nombre'] as String?,
     tipoComercialCategoria: tipo?['categoria'] as String?, productoPrecioId: precio?.id,
     precioReferencia: precio?.precio,
+    origenPrecio: comercial?.activo == true ? 'AUTOMATICO' : null,
     cantidad: quantity,
     precioVentaUnitario: newPrice,
     montoOriginal: newPrice,
@@ -351,9 +349,9 @@ ProductPrice? tarifaContenidoEnvase(Product product, SesionState sesion, double 
   final porSede = product.preciosPorPuntoVenta == true;
   final elegibles = (product.preciosVenta ?? []).where((p) =>
     p.paraCanje == true && p.precio != null && p.estado != false && p.eliminado != true &&
-    (sesion.comercial?.activo != true || p.canalVentaId == null) &&
+    p.canalVentaId == null &&
     (porSede ? p.puntoVenta?.id == sesion.office?.id : p.puntoVenta == null) &&
-    (p.tipoPrecio != 'MAYOREO' || (p.unidadesMayoreo ?? double.infinity) <= cantidad)
+    (p.tipoPrecio != 'MAYOREO' || ((p.unidadesMayoreo ?? 0) > 0 && p.unidadesMayoreo! <= cantidad))
   ).toList();
   final mayoreo = elegibles.where((p) => p.tipoPrecio == 'MAYOREO').toList()
     ..sort((a, b) => b.unidadesMayoreo!.compareTo(a.unidadesMayoreo!));
