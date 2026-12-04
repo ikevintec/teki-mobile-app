@@ -207,13 +207,9 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
 
   void _agregarLineaDeCatalogo(Product producto, SesionState sesion) {
     final linea = _withAutoSeries(getTicketDetail(product: producto, sesion: sesion, isQuotation: _isQuotation));
-    final factorCatalogo = 1 + (sesion.config?.igv ?? 0);
-    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? factorCatalogo : 1.0;
     final importeCatalogo = linea.precioVentaUnitario!;
-    final baseDeAlta = conviertePrecioRegistrado(producto) ? importeCatalogo / factorCatalogo : importeCatalogo;
-    // Aplica la regla histórica del alta una sola vez y conserva el bruto resuelto.
-    final bruto = state.incIgv ? importeCatalogo : baseDeAlta * factorIgv;
-    final convertida = _convertirTarifaBruta(linea, bruto);
+    final bruto = state.incIgv ? importeCatalogo : _brutoCatalogoEnModoNeto(linea, sesion, importeCatalogo);
+    final convertida = _convertirTarifaBruta(linea.copyWith(preciosIncluidoIgvAlAgregar: state.incIgv), bruto);
     state = state.copyWith(productsSales: [...state.productsSales, convertida]);
     state = setPurchasePriceExchange(
       currencies: state.currencies,
@@ -226,6 +222,13 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       sesion: sesion,
     );
     calculoTotal();
+  }
+
+  double _brutoCatalogoEnModoNeto(TicketDetail linea, SesionState sesion, double importe) {
+    final factorCatalogo = 1 + (sesion.config?.igv ?? 0);
+    final factorIgv = esGravado(linea.codigoTipoAfectacionIgv) ? factorCatalogo : 1.0;
+    final base = conviertePrecioRegistrado(linea.producto!) ? importe / factorCatalogo : importe;
+    return base * factorIgv;
   }
 
   /// Cambia la modalidad del envase retornable de una línea (canje, venta con
@@ -280,11 +283,16 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
     final sesion = sesionParaLinea(line, _sesionComercial);
     final cantidad = line.cantidad ?? 1;
     final conCanje = line.devolvioEnvase == true || line.prestamoEnvase == true;
-    final price = getAutomaticPrice(producto, sesion, cantidad, conCanje: conCanje);
+    final importeCatalogo = getAutomaticPrice(producto, sesion, cantidad, conCanje: conCanje);
     final comercial = sesion.comercial;
     final atribuirContenido = comercial?.activo == true && productoConEnvase(producto, sesion);
     final contenido = atribuirContenido && conCanje ? tarifaContenidoEnvase(producto, sesion, cantidad) : null;
     final precioAplicado = contenido ?? comercial?.elegir(producto, sesion.office?.id, cantidad);
+    // Al volver al tramo del alta, se recupera su interpretación original del
+    // catálogo aunque se haya cambiado la vista IGV o la moneda del documento.
+    final vuelveATarifaDelAlta = line.preciosIncluidoIgvAlAgregar == false &&
+        !conCanje && _esTarifaDelAlta(producto, sesion, cantidad, precioAplicado);
+    final price = vuelveATarifaDelAlta ? _brutoCatalogoEnModoNeto(line, sesion, importeCatalogo) : importeCatalogo;
     final tipo = comercial?.tipo(precioAplicado?.tipoComercialId);
     final tipoIgv = catalogo07.firstWhere(
       (tipo) => tipo['codigo'] == line.codigoTipoAfectacionIgv,
@@ -317,6 +325,21 @@ mixin ProductsSaleNotifierSettersMixin on StateNotifier<ProductsSaleState> {
       montoOriginal: price,
       montoOriginalEsBruto: true,
       monedaOriginal: producto.moneda ?? 'PEN',
+    );
+  }
+
+  bool _esTarifaDelAlta(Product producto, SesionState sesion, double cantidad, ProductPrice? precioComercial) {
+    final comercial = sesion.comercial;
+    if (comercial?.activo == true) {
+      return identical(precioComercial, comercial!.elegir(producto, sesion.office?.id, 1));
+    }
+    final catalogo = productoConEnvase(producto, sesion)
+        ? producto.copyWith(preciosVenta: (producto.preciosVenta ?? []).where((p) => p.paraCanje != true).toList())
+        : producto;
+    final sede = sesion.office!;
+    return identical(
+      elegirPrecioTradicional(catalogo, sede, cantidad: cantidad),
+      elegirPrecioTradicional(catalogo, sede, cantidad: 1),
     );
   }
 

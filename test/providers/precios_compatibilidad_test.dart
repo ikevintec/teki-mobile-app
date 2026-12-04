@@ -68,11 +68,13 @@ void main() {
         addTearDown(h.dispose);
         h.setProductsSales(item, null);
         final divisor = moneda == 'PEN' ? 1 : 4;
+        final minorista = incluidos ? 15.0 : 17.7;
+        expect(h.ref.sink.ticket.totalVenta, closeTo(minorista / divisor, 1e-8));
         h.setCantidadProductSale(0, 6);
         expect(h.ref.sink.ticket.totalVenta, closeTo(8 * 6 / divisor, 1e-8));
         expect(h.snapshot.productsSales.single.precioManual, isFalse);
         h.setCantidadProductSale(0, 2);
-        expect(h.ref.sink.ticket.totalVenta, closeTo(15 * 2 / divisor, 1e-8));
+        expect(h.ref.sink.ticket.totalVenta, closeTo(minorista * 2 / divisor, 1e-8));
       });
     }
   }

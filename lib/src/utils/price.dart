@@ -41,53 +41,29 @@ double getPriceProduct(Product product, Office puntoVenta, Map<String, dynamic>?
       }
       return precio;
     }
-    if (product.preciosVenta == null || product.preciosVenta!.isEmpty) {
-      return 0;
-    } else {
-      final listPrices = product.preciosVenta!.where((pv) => pv.tipoComercialId == null && pv.estado != false && pv.eliminado != true && (
-          (product.preciosPorPuntoVenta == true &&
-              pv.puntoVenta != null &&
-              pv.puntoVenta!.id == puntoVenta.id) ||
-          (product.preciosPorPuntoVenta != true && pv.puntoVenta == null))).toList();
-
-      final double igv = (ops['igv'] ?? 0).toDouble();
-
-      // Mayoreo
-      if (ops.containsKey('qty')) {
-        final wholesalePrice = _wholesale(listPrices, ops['qty']);
-        if (wholesalePrice != null) {
-          double price = wholesalePrice.precio ?? 0;
-          if (conviertePrecioRegistrado(product)) {
-            price *= (1 + igv);
-          }
-          // Apply the same porcentajeRecargoPorItem adjustment as the default price
-          // so the recargo is handled globally (otrosCargos) and not double-counted.
-          if (ops.containsKey('porcentajeRecargoPorItem') && !(ops['absolute'] ?? false)) {
-            final double porcentajeRecargo = (ops['porcentajeRecargoPorItem'] ?? 0).toDouble();
-            price = precioSinRecargoPorItem(price, igv, porcentajeRecargo);
-          }
-          return price;
-        }
-      }
-
-      // Default
-      final defaultPriceObj =
-          listPrices.firstWhere((pv) => pv.tipoPrecio == 'POR_DEFECTO', orElse: () => ProductPrice(precio: 0, tipoPrecio: 'POR_DEFECTO'));
-      double defaultPrice = defaultPriceObj.precio ?? 0;
-
-      if (conviertePrecioRegistrado(product)) {
-        defaultPrice *= (1 + igv);
-      }
-
-      if (ops.containsKey('porcentajeRecargoPorItem') && !(ops['absolute'] ?? false)) {
-        final double porcentajeRecargo = (ops['porcentajeRecargoPorItem'] ?? 0).toDouble();
-        defaultPrice = precioSinRecargoPorItem(defaultPrice, igv, porcentajeRecargo);
-        debugPrint('Precio tiene recargo en el producto: $defaultPrice');
-      }
-
-      return defaultPrice;
+    if (product.preciosVenta?.isNotEmpty != true) return 0;
+    final tarifa = elegirPrecioTradicional(product, puntoVenta, cantidad: (ops['qty'] as num?)?.toDouble());
+    final double igv = (ops['igv'] ?? 0).toDouble();
+    var precio = (tarifa?.precio ?? 0) * (conviertePrecioRegistrado(product) ? 1 + igv : 1);
+    if (ops.containsKey('porcentajeRecargoPorItem') && !(ops['absolute'] ?? false)) {
+      final double recargo = (ops['porcentajeRecargoPorItem'] ?? 0).toDouble();
+      precio = precioSinRecargoPorItem(precio, igv, recargo);
+      if (tarifa?.tipoPrecio != 'MAYOREO') debugPrint('Precio tiene recargo en el producto: $precio');
     }
+    return precio;
   }
+
+ProductPrice? elegirPrecioTradicional(Product producto, Office puntoVenta, {double? cantidad}) {
+  final precios = (producto.preciosVenta ?? []).where((precio) =>
+      precio.tipoComercialId == null &&
+      precio.estado != false &&
+      precio.eliminado != true &&
+      (producto.preciosPorPuntoVenta == true
+          ? precio.puntoVenta != null && precio.puntoVenta!.id == puntoVenta.id
+          : precio.puntoVenta == null)).toList();
+  final mayoreo = cantidad == null ? null : _wholesale(precios, cantidad);
+  return mayoreo ?? precios.where((precio) => precio.tipoPrecio == 'POR_DEFECTO').firstOrNull;
+}
 
   ProductPrice? _wholesale(List<ProductPrice> arr, double target) {
     // Paridad con la web (util-functions.ts wholesale): solo precios de tipo

@@ -380,6 +380,61 @@ void main() {
     }
   }
 
+  for (final comercial in [false, true]) {
+    for (final recargo in [0.0, 10.0]) {
+      for (final cambiarVista in [false, true]) {
+        test('recupera la tarifa inicial al volver del mayoreo: comercial=$comercial recargo=$recargo cambiarVista=$cambiarVista', () {
+          final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+          addTearDown(h.dispose);
+          h.ref.session = testSesion.copyWith(
+            comercial: comercial ? context : null,
+            config: ConfigCompany(igv: .18, porcentajeRecargoPorItem: recargo, porcentajeRetencion: 0),
+          );
+          if (comercial) h.ref.sink.ticket = h.ref.sink.ticket.copyWith(tipoPrecioCabeceraId: 1);
+          final producto = item.copyWith(
+            envaseRetornable: false, tipoAfectacion: '10', igv: true, preciosVenta: [
+              ProductPrice(
+                id: 41, tipoComercialId: comercial ? 1 : null, tipoPrecio: 'POR_DEFECTO',
+                precio: recargo == 0 ? 118 : 128,
+              ),
+              ProductPrice(
+                id: 42, tipoComercialId: comercial ? 2 : null, tipoPrecio: 'MAYOREO',
+                unidadesMayoreo: 5, precio: 80,
+              ),
+            ],
+          );
+          h.setProductsSales(producto, null);
+          final lineaInicial = h.snapshot.productsSales.single;
+          final ticketInicial = h.ref.sink.ticket;
+          final totalInicial = recargo == 0 ? 139.24 : 151.04;
+          expect(ticketInicial.totalVenta, closeTo(totalInicial, 1e-8));
+
+          h.setCantidadProductSale(0, 5);
+          expect(h.snapshot.productsSales.single.productoPrecioId, comercial ? 42 : null);
+          expect(h.ref.sink.ticket.totalVenta, closeTo(400, 1e-8));
+          if (cambiarVista) {
+            h.setIncIgv(true);
+            h.setCurrency('USD');
+            expect(h.ref.sink.ticket.totalVenta, closeTo(100, 1e-8));
+          }
+
+          h.setCantidadProductSale(0, 1);
+          final restaurada = h.snapshot.productsSales.single;
+          final divisor = cambiarVista ? 4 : 1;
+          expect(restaurada.cantidad, 1);
+          expect(restaurada.productoPrecioId, comercial ? 41 : null);
+          expect(restaurada.codigoTipoAfectacionIgv, '10');
+          expect(restaurada.precioManual, isFalse);
+          expect(restaurada.valorUnitario, closeTo(lineaInicial.valorUnitario! / divisor, 1e-8));
+          expect(restaurada.precioVentaUnitario, closeTo(lineaInicial.precioVentaUnitario! / divisor, 1e-8));
+          expect(h.ref.sink.ticket.totalVenta, closeTo(totalInicial / divisor, 1e-8));
+          expect(h.ref.sink.ticket.totalIgv, closeTo(ticketInicial.totalIgv! / divisor, 1e-8));
+          expect(h.ref.sink.ticket.otrosCargos, closeTo(ticketInicial.otrosCargos! / divisor, 1e-8));
+        });
+      }
+    }
+  }
+
   test('comerciales activos: minorista, mayoreo y precio manual por cantidad', () {
     final h = SaleHarness(initial(testLine()).copyWith(productsSales: []));
     addTearDown(h.dispose);
