@@ -141,7 +141,7 @@ class _AnalyticsUtilidadSectionState
     final r = total.resumir();
     final s = _simbolo(total.codigoMoneda);
     final titulo =
-        '${r.completa ? 'Utilidad' : 'Utilidad de lo costeado'}${r.provisional ? ' (provisional)' : ''}';
+        '${r.completa ? 'Utilidad' : 'Utilidad de lo costeado'}${r.provisional ? ' (con costos estimados)' : ''}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(

@@ -11,6 +11,10 @@ class InventoryAdjustmentDetail {
   final String? tipo;
   final String? concepto;
   final List<BatchProduct>? lotes;
+  /// Costo por unidad que indica el usuario en una entrada, en soles y sin IGV.
+  final double? costoUnitario;
+  /// Valor al costo del movimiento, lo calcula el servidor.
+  final double? valorCosto;
 
   InventoryAdjustmentDetail({
     this.id,
@@ -22,6 +26,8 @@ class InventoryAdjustmentDetail {
     this.tipo,
     this.concepto,
     this.lotes,
+    this.costoUnitario,
+    this.valorCosto,
   });
 
   factory InventoryAdjustmentDetail.fromJson(Map<String, dynamic> json) =>
@@ -34,6 +40,8 @@ class InventoryAdjustmentDetail {
         stockAnterior: (json['stockAnterior'] as num?)?.toDouble(),
         tipo: json['tipo'],
         concepto: json['concepto'],
+        costoUnitario: (json['costoUnitario'] as num?)?.toDouble(),
+        valorCosto: (json['valorCosto'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -49,6 +57,7 @@ class InventoryAdjustmentDetail {
         if (stockAnterior != null) 'stockAnterior': stockAnterior,
         if (tipo != null) 'tipo': tipo,
         if (concepto != null && concepto!.isNotEmpty) 'concepto': concepto,
+        if (costoUnitario != null) 'costoUnitario': costoUnitario,
         if (lotes != null && lotes!.isNotEmpty)
           'lotes': lotes!.map(_serializeLote).toList(),
       };
@@ -80,6 +89,8 @@ class InventoryAdjustmentDetail {
     String? tipo,
     String? concepto,
     List<BatchProduct>? lotes,
+    double? costoUnitario,
+    double? valorCosto,
   }) =>
       InventoryAdjustmentDetail(
         id: id ?? this.id,
@@ -91,5 +102,7 @@ class InventoryAdjustmentDetail {
         tipo: tipo ?? this.tipo,
         concepto: concepto ?? this.concepto,
         lotes: lotes ?? this.lotes,
+        costoUnitario: costoUnitario ?? this.costoUnitario,
+        valorCosto: valorCosto ?? this.valorCosto,
       );
 }

@@ -23,4 +23,8 @@ class InventoryAdjustmentRepositoryImpl extends InventoryAdjustmentRepository {
       InventoryAdjustment adjustment) async {
     return adjustmentDatasource.saveAdjustment(adjustment);
   }
+
+  @override
+  Future<double?> costoActual(int idProducto, int idPuntoVenta) =>
+      adjustmentDatasource.costoActual(idProducto, idPuntoVenta);
 }

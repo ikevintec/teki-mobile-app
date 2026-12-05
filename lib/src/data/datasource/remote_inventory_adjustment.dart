@@ -104,4 +104,20 @@ class RemoteInventoryAdjustment extends InventoryAdjustmentDatasource {
       return Future.error(e.toString());
     }
   }
+
+  /// Es un dato de apoyo: si no se puede leer, el ajuste se registra igual.
+  @override
+  Future<double?> costoActual(int idProducto, int idPuntoVenta) async {
+    try {
+      final response = await dio.get(
+        '/inventory-adjustment/costo-actual',
+        queryParameters: {'idProducto': idProducto, 'idPuntoVenta': idPuntoVenta},
+      );
+      final data = response.data;
+      final costo = data is Map ? (data['costoUnitario'] as num?)?.toDouble() : null;
+      return costo != null && costo > 0 ? costo : null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

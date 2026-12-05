@@ -169,4 +169,7 @@ class _FakeAdjustmentRepository implements InventoryAdjustmentRepository {
   @override
   Future<InventoryAdjustment> saveAdjustment(InventoryAdjustment adjustment) =>
       throw UnimplementedError();
+
+  @override
+  Future<double?> costoActual(int idProducto, int idPuntoVenta) async => null;
 }
