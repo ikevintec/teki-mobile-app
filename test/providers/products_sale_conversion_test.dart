@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:teki_app/src/data/models/teki_model/command_detail.dart';
 import 'package:teki_app/src/data/models/teki_model/command_detail_group_option.dart';
+import 'package:teki_app/src/data/models/teki_model/currency.dart';
+import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/providers/sale/products/products_sales_provider.dart';
 
 /// Reglas de conversión comanda → comprobante (paridad con la web,
@@ -26,6 +28,31 @@ void main() {
         optionLineQuantity(CommandDetail(), CommandDetailGroupOption()),
         1.0,
       );
+    });
+  });
+
+  group('costoCatalogoEnMoneda', () {
+    final monedas = [
+      Currency(codigoMoneda: 'PEN', tipoCambio: 1),
+      Currency(codigoMoneda: 'USD', tipoCambio: 3.4),
+    ];
+
+    test('producto en dólares vendido en soles: el costo llega en soles', () {
+      final producto = Product(moneda: 'USD', precioCompra: 10);
+      expect(costoCatalogoEnMoneda(producto, 'PEN', monedas), closeTo(34, 1e-9));
+    });
+
+    test('producto en soles vendido en dólares: el costo llega en dólares', () {
+      final producto = Product(precioCompra: 34);
+      expect(costoCatalogoEnMoneda(producto, 'USD', monedas), closeTo(10, 1e-9));
+    });
+
+    test('misma moneda: no cambia', () {
+      expect(costoCatalogoEnMoneda(Product(moneda: 'PEN', precioCompra: 12.5), 'PEN', monedas), 12.5);
+    });
+
+    test('sin tipo de cambio queda en 0 para que lo calcule el servidor', () {
+      expect(costoCatalogoEnMoneda(Product(moneda: 'EUR', precioCompra: 9), 'PEN', monedas), 0);
     });
   });
 
