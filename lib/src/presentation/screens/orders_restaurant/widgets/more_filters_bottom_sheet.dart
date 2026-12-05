@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/providers/orders_restaurant/orders_restaurant_provider.dart';
 import 'package:teki_app/src/utils/constants.dart';
 
@@ -52,7 +53,6 @@ class _MoreFiltersBottomSheetState extends State<MoreFiltersBottomSheet> {
   DateTime? _desde;
   DateTime? _hasta;
 
-  final _displayFormat = DateFormat('dd/MM/yyyy');
   final _apiFormat = DateFormat('dd-MM-yyyy');
 
   static const List<_EstadoOption> _options = [
@@ -87,57 +87,6 @@ class _MoreFiltersBottomSheetState extends State<MoreFiltersBottomSheet> {
         _selected.remove(value);
       } else {
         _selected.add(value);
-      }
-    });
-  }
-
-  Future<void> _pickDate({required bool isDesde}) async {
-    final initial = isDesde
-        ? (_desde ?? DateTime.now())
-        : (_hasta ?? DateTime.now());
-
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-      locale: const Locale('es'),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: ColorSchema.primaryColor,
-              onPrimary: Colors.white,
-              onSurface: ColorSchema.titleTextColor,
-              surface: Colors.white,
-            ),
-            textButtonTheme: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                foregroundColor: ColorSchema.primaryColor,
-              ),
-            ),
-            dialogTheme: DialogThemeData(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked == null) return;
-
-    setState(() {
-      if (isDesde) {
-        _desde = picked;
-        // Si desde > hasta, resetear hasta
-        if (_hasta != null && picked.isAfter(_hasta!)) _hasta = null;
-      } else {
-        _hasta = picked;
-        // Si hasta < desde, resetear desde
-        if (_desde != null && picked.isBefore(_desde!)) _desde = null;
       }
     });
   }
@@ -222,7 +171,7 @@ class _MoreFiltersBottomSheetState extends State<MoreFiltersBottomSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Rango de fechas',
+            'Fechas',
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 13,
@@ -230,30 +179,20 @@ class _MoreFiltersBottomSheetState extends State<MoreFiltersBottomSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _DateInputField(
-                  label: 'Desde',
-                  value: _desde != null ? _displayFormat.format(_desde!) : null,
-                  onTap: () => _pickDate(isDesde: true),
-                  onClear: _desde != null
-                      ? () => setState(() => _desde = null)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _DateInputField(
-                  label: 'Hasta',
-                  value: _hasta != null ? _displayFormat.format(_hasta!) : null,
-                  onTap: () => _pickDate(isDesde: false),
-                  onClear: _hasta != null
-                      ? () => setState(() => _hasta = null)
-                      : null,
-                ),
-              ),
-            ],
+          // Mismo filtro de periodo que el resto de la app; «Todas» quita las fechas.
+          FiltroPeriodoChips(
+            padding: EdgeInsets.zero,
+            valor: _desde != null && _hasta != null
+                ? PeriodoFiltro(_desde!, _hasta!)
+                : null,
+            onChanged: (periodo) => setState(() {
+              _desde = periodo.desde;
+              _hasta = periodo.hasta;
+            }),
+            onTodas: () => setState(() {
+              _desde = null;
+              _hasta = null;
+            }),
           ),
         ],
       ),
@@ -341,75 +280,6 @@ class _MoreFiltersBottomSheetState extends State<MoreFiltersBottomSheet> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DateInputField extends StatelessWidget {
-  final String label;
-  final String? value;
-  final VoidCallback onTap;
-  final VoidCallback? onClear;
-
-  const _DateInputField({
-    required this.label,
-    required this.onTap,
-    this.value,
-    this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = value != null;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          color: hasValue
-              ? ColorSchema.primaryColor.withValues(alpha: 0.06)
-              : Colors.grey[100],
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: hasValue
-                ? ColorSchema.primaryColor.withValues(alpha: 0.4)
-                : Colors.grey.shade300,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.calendar_today_outlined,
-              size: 15,
-              color: hasValue
-                  ? ColorSchema.primaryColor
-                  : ColorSchema.subTitleTextColor,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                value ?? label,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: hasValue
-                      ? ColorSchema.titleTextColor
-                      : ColorSchema.subTitleTextColor,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (onClear != null)
-              GestureDetector(
-                onTap: onClear,
-                child: const Icon(
-                  Icons.close,
-                  size: 14,
-                  color: ColorSchema.subTitleTextColor,
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

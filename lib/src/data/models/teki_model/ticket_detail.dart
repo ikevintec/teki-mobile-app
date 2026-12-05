@@ -87,6 +87,10 @@ class TicketDetail {
   final DateTime? deletedOn;
   //Borrar de ser necesario
   final double? montoOriginal;
+  // Referencia bruta resuelta en la moneda de origen. Los documentos guardados se reconstruyen al cargar.
+  final bool montoOriginalEsBruto;
+  // Modo local del alta automática para volver a su tarifa después de cambiar de tramo.
+  final bool? preciosIncluidoIgvAlAgregar;
   final bool? tieneImpuestoBolsas;
   final double? porcentajeDescuentoGlobal;
   final double? porcentajeOtrosCargos;
@@ -167,6 +171,8 @@ class TicketDetail {
       this.deleteBy,
       this.deletedOn,
       this.montoOriginal,
+      this.montoOriginalEsBruto = false,
+      this.preciosIncluidoIgvAlAgregar,
       this.tieneImpuestoBolsas,
       this.porcentajeDescuentoGlobal,
       this.porcentajeOtrosCargos,
@@ -367,6 +373,7 @@ id: json['id'],
       identical(param, _noValue) ? current : param as double?;
 
   TicketDetail copyWith({
+    bool reemplazarAtribucionPrecio = false,
     int? tipoPrecioInicialId,
     int? tipoComercialId,
     String? tipoComercialNombre,
@@ -441,6 +448,8 @@ id: json['id'],
     int? deleteBy,
     DateTime? deletedOn,
     double? montoOriginal,
+    bool? montoOriginalEsBruto,
+    bool? preciosIncluidoIgvAlAgregar,
     bool? tieneImpuestoBolsas,
     double? porcentajeDescuentoGlobal,
     double? porcentajeOtrosCargos,
@@ -448,12 +457,12 @@ id: json['id'],
   }) {
     return TicketDetail(
             tipoPrecioInicialId:tipoPrecioInicialId ?? this.tipoPrecioInicialId,
-      tipoComercialId: tipoComercialId ?? this.tipoComercialId,
-      tipoComercialNombre: tipoComercialNombre ?? this.tipoComercialNombre,
-      tipoComercialCategoria: tipoComercialCategoria ?? this.tipoComercialCategoria,
-      productoPrecioId: productoPrecioId ?? this.productoPrecioId,
-      precioReferencia: precioReferencia ?? this.precioReferencia,
-      origenPrecio: origenPrecio ?? this.origenPrecio,
+      tipoComercialId: reemplazarAtribucionPrecio ? tipoComercialId : tipoComercialId ?? this.tipoComercialId,
+      tipoComercialNombre: reemplazarAtribucionPrecio ? tipoComercialNombre : tipoComercialNombre ?? this.tipoComercialNombre,
+      tipoComercialCategoria: reemplazarAtribucionPrecio ? tipoComercialCategoria : tipoComercialCategoria ?? this.tipoComercialCategoria,
+      productoPrecioId: reemplazarAtribucionPrecio ? productoPrecioId : productoPrecioId ?? this.productoPrecioId,
+      precioReferencia: reemplazarAtribucionPrecio ? precioReferencia : precioReferencia ?? this.precioReferencia,
+      origenPrecio: reemplazarAtribucionPrecio ? origenPrecio : origenPrecio ?? this.origenPrecio,
       proveedorId: proveedorId ?? this.proveedorId,
       detalleOrigenId: detalleOrigenId ?? this.detalleOrigenId,
       promocionId: promocionId ?? this.promocionId,
@@ -526,6 +535,8 @@ id: id ?? this.id,
       deleteBy: deleteBy ?? this.deleteBy,
       deletedOn: deletedOn ?? this.deletedOn,
       montoOriginal: montoOriginal ?? this.montoOriginal,
+      montoOriginalEsBruto: montoOriginalEsBruto ?? this.montoOriginalEsBruto,
+      preciosIncluidoIgvAlAgregar: preciosIncluidoIgvAlAgregar ?? this.preciosIncluidoIgvAlAgregar,
       tieneImpuestoBolsas: tieneImpuestoBolsas ?? this.tieneImpuestoBolsas,
       porcentajeDescuentoGlobal:
           porcentajeDescuentoGlobal ?? this.porcentajeDescuentoGlobal,

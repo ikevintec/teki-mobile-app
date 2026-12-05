@@ -298,7 +298,7 @@ class _ProductItemCardState extends ConsumerState<ProductItemCard>
               puedePrestar &&
               !clienteRegistradoParaEnvase(cliente, sesion))
             aviso('Selecciona un cliente registrado para guardar el préstamo.'),
-          if (td.precioManual && !bloqueada)
+          if (!bloqueada && td.esBonificacion != true && conservaPrecioAlCambiarCantidad(td, sesion))
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Wrap(

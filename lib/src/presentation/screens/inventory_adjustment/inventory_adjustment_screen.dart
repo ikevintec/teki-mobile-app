@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:teki_app/src/data/models/teki_model/inventory.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
+import 'package:teki_app/src/presentation/screens/inventory_adjustment/widgets/costo_ajuste_field.dart';
 import 'package:teki_app/src/presentation/screens/inventory_adjustment/widgets/lotes_summary_chip.dart';
 import 'package:teki_app/src/presentation/widgets/app_bar/custom_app_bar.dart';
 import 'package:teki_app/src/presentation/widgets/barcode_scanner/barcode_scanner_sheet.dart';
@@ -11,6 +12,7 @@ import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/providers/inventory_adjustment/inventory_adjustment_provider.dart';
 import 'package:teki_app/src/providers/products/products.dart';
 import 'package:teki_app/src/utils/constants.dart';
+import 'package:teki_app/src/utils/costo_ajuste.dart';
 import 'package:teki_app/src/utils/formats.dart';
 
 class InventoryAdjustmentScreen extends ConsumerStatefulWidget {
@@ -38,6 +40,19 @@ class _InventoryAdjustmentScreenState
 
   bool get _isSingleProductMode => widget.preSelectedInventory != null;
 
+  /// El costo solo se consulta y se muestra a quien puede ver precios de compra.
+  void _cargarCosto(Product product) {
+    final sesion = ref.read(sesionProvider);
+    final idPuntoVenta = widget.preSelectedInventory?.puntoVenta?.id ?? sesion.office?.id;
+    if (idPuntoVenta == null || !sesion.hasPermission('PRODUCTOS_MOSTRAR_PRECIO_COMPRA')) return;
+    ref.read(inventoryAdjustmentProvider.notifier).cargarCostoActual(product, idPuntoVenta);
+  }
+
+  void _usarMotivo(String motivo) {
+    _motivoController.text = motivo;
+    ref.read(inventoryAdjustmentProvider.notifier).setMotivo(motivo);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +66,7 @@ class _InventoryAdjustmentScreenState
           existingLotes: inventory.lotes ?? [],
           stockActual: inventory.stock ?? 0,
         );
+        _cargarCosto(inventory.producto!);
       }
       if (widget.allowUnchangedStockWithLotes) {
         const reason = 'Corrección de series/lotes';
@@ -92,6 +108,7 @@ class _InventoryAdjustmentScreenState
 
   void _selectProduct(Product product) {
     ref.read(inventoryAdjustmentProvider.notifier).addItem(product);
+    _cargarCosto(product);
     _searchController.clear();
     setState(() => _showSearchResults = false);
     FocusScope.of(context).unfocus();
@@ -398,6 +415,24 @@ class _InventoryAdjustmentScreenState
                     maxLines: 2,
                     maxLength: 200,
                   ),
+                  // Al retirar stock se sugieren los motivos más comunes; se puede escribir otro.
+                  if (adjustmentState.items.any((i) => i.delta < 0))
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      children: [
+                        for (final motivo in motivosSalidaInventario)
+                          ActionChip(
+                            label: Text(motivo),
+                            onPressed: () => _usarMotivo(motivo),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            labelStyle: GoogleFonts.roboto(fontSize: 12, color: Colors.black87),
+                            backgroundColor: Colors.white,
+                            side: BorderSide(color: Colors.grey.shade300),
+                          ),
+                      ],
+                    ),
 
                   // Chip de lotes/series (solo single-product mode)
                   if (_isSingleProductMode &&
@@ -740,6 +775,10 @@ class _AdjustmentItemWidgetState
                           ),
                         ],
                       ),
+                      if (widget.item.costoCargado && delta != 0) ...[
+                        const SizedBox(height: 10),
+                        CostoAjusteField(index: widget.index, item: widget.item),
+                      ],
                       // Error inline para productos con validacionLote (modo multi-producto)
                       if (widget.showValidation &&
                           widget.item.product.validacionLote == true) ...[

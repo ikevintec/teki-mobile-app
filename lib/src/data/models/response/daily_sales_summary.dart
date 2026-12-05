@@ -1,14 +1,15 @@
-/// Resumen de las ventas de un día: cantidad de comprobantes y montos por
-/// moneda. Se calcula en el cliente a partir del listado de tickets del día
-/// (las notas de crédito restan monto y no cuentan como venta).
+/// Resumen de las ventas de un día: cantidad de comprobantes de venta (F/B/NV)
+/// y montos por moneda con las notas ya aplicadas, como los totales de la web.
 class DailySalesSummary {
   final int totalVentas;
   final List<MontoMonedaVenta> montos;
 
   const DailySalesSummary({this.totalVentas = 0, this.montos = const []});
 
-  /// Ticket promedio de la moneda [moneda]; 0 si no hay ventas.
-  double ticketPromedio(String moneda) {
+  /// Ticket promedio de la moneda [moneda]; 0 si no hay ventas. Null si hubo
+  /// ventas en otra moneda: el conteo es de todas y el promedio saldría mezclado.
+  double? ticketPromedio(String moneda) {
+    if (montos.any((e) => e.moneda != moneda && e.monto != 0)) return null;
     if (totalVentas == 0) return 0;
     final m = montos.where((e) => e.moneda == moneda);
     if (m.isEmpty) return 0;

@@ -1,6 +1,7 @@
 import 'package:teki_app/src/data/models/response/daily_sales_summary.dart';
 import 'package:teki_app/src/data/models/response/dashboard_analytics.dart';
 import 'package:teki_app/src/data/models/response/top_product.dart';
+import 'package:teki_app/src/data/models/response/total_utilidad.dart';
 import 'package:teki_app/src/data/models/teki_model/total_counter.dart';
 
 abstract class DashboardDatasource {
@@ -25,4 +26,7 @@ abstract class DashboardDatasource {
 
   /// Ranking de vendedores (paridad web: /summary-vendedores, paginado).
   Future<List<VendorSummary>> getVendorsSummary(Map<String, dynamic> params);
+
+  /// Utilidad por moneda (paridad web: /tickets/operations/totales-utilidad).
+  Future<List<TotalUtilidad>> getTotalesUtilidad(Map<String, dynamic> params);
 }

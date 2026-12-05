@@ -37,7 +37,7 @@ class LotesSummaryChip extends ConsumerWidget {
     final loteCount = item.lotes.length;
     final sum = item.sumAllLotes;
     final expected = item.stockNuevo;
-    final isMatch = (sum - expected).abs() <= 0.001 && loteCount > 0;
+    final isMatch = mismaCantidad(sum, expected) && loteCount > 0;
 
     final Color accentColor;
     final Color borderColor;
@@ -214,7 +214,7 @@ class _LotesSheetContent extends ConsumerWidget {
     final isSerie = item.product.tipoLote == 'SERIE';
     final sum = item.sumAllLotes;
     final expected = item.stockNuevo;
-    final isMatch = (sum - expected).abs() <= 0.001 && item.lotes.isNotEmpty;
+    final isMatch = mismaCantidad(sum, expected) && item.lotes.isNotEmpty;
 
     return Container(
       decoration: const BoxDecoration(

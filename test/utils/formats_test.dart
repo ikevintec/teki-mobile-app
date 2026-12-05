@@ -101,4 +101,25 @@ void main() {
       expect(formatoMonto(null), '0.00');
     });
   });
+
+  group('cantidades a 4 decimales como el backend', () {
+    test('redondea el ruido de punto flotante', () {
+      expect(redondearCantidad(10.3115 - 10.0), 0.3115);
+    });
+
+    test('cuadran solo si son iguales a 4 decimales', () {
+      expect(mismaCantidad(10.3115, 10.3115), isTrue);
+      expect(mismaCantidad(10.311, 10.3115), isFalse);
+      expect(mismaCantidad(0.1 + 0.2, 0.3), isTrue);
+    });
+  });
+
+  test('quitarEmojis deja el texto buscable sin emojis', () {
+    expect(quitarEmojis('Juan 😀 Pérez'), 'Juan Pérez');
+    expect(quitarEmojis('❤️ Ñandú 👍🏽'), 'Ñandú');
+    expect(quitarEmojis('20123456789'), '20123456789');
+    expect(quitarEmojis('👨‍👩‍👧'), '');
+    expect(quitarEmojis('1️⃣ Ana ⭐ ⌚'), 'Ana');
+    expect(quitarEmojis('Mesa 12 #3'), 'Mesa 12 #3');
+  });
 }

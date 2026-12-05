@@ -8,6 +8,7 @@ class ProductPrice {
   final bool? estado;
   final bool? eliminado;
   final int? versionPrecio;
+  final int? canalVentaId;
 
   final int? id;
   final double? precio;
@@ -27,6 +28,7 @@ class ProductPrice {
     this.estado,
     this.eliminado,
     this.versionPrecio,
+    this.canalVentaId,
 
     this.id,
     this.precio,
@@ -47,6 +49,7 @@ class ProductPrice {
         estado: json['estado'] as bool?,
         eliminado: json['eliminado'] as bool?,
         versionPrecio: (json['versionPrecio'] as num?)?.toInt(),
+        canalVentaId: (json['canalVenta']?['id'] as num?)?.toInt(),
 id: json['id'],
         precio: (json['precio'] as num?)?.toDouble(),
         precioNeto: (json['precioNeto'] as num?)?.toDouble(),
@@ -70,6 +73,7 @@ id: json['id'],
         'estado': estado,
         'eliminado': eliminado,
         'versionPrecio': versionPrecio,
+        if (canalVentaId != null) 'canalVenta': {'id': canalVentaId},
 'id': id,
         'precio': precio,
         'precioNeto': precioNeto,
@@ -91,6 +95,7 @@ extension ProductPriceCopyWith on ProductPrice {
     bool? estado,
     bool? eliminado,
     int? versionPrecio,
+    int? canalVentaId,
 
     int? id,
     double? precio,
@@ -110,6 +115,7 @@ extension ProductPriceCopyWith on ProductPrice {
       estado: estado ?? this.estado,
       eliminado: eliminado ?? this.eliminado,
       versionPrecio: versionPrecio ?? this.versionPrecio,
+      canalVentaId: canalVentaId ?? this.canalVentaId,
 id: id ?? this.id,
       precio: precio ?? this.precio,
       precioNeto: precioNeto ?? this.precioNeto,

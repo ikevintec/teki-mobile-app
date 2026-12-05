@@ -38,6 +38,13 @@ String formatCantidad(double value) {
       : texto;
 }
 
+/// Cantidad redondeada a 4 decimales, la escala del inventario en el backend.
+double redondearCantidad(double value) => (value * 10000).round() / 10000;
+
+/// Como el backend (BigDecimal escala 4): dos cantidades cuadran solo si son iguales a 4 decimales.
+bool mismaCantidad(double a, double b) =>
+    redondearCantidad(a) == redondearCantidad(b);
+
 String formatDouble(double value) {
   if (value == value.toInt()) {
     return value.toInt().toString(); // 7.0 → 7
@@ -112,3 +119,14 @@ String formatTipoDocumento(String tipo) {
   );
   return item['label'] ?? '';
 }
+
+final _emojis = RegExp(
+    // Keycaps (1️⃣, #️⃣) primero, para no dejar el dígito suelto.
+    r'[0-9#*]\u{FE0F}?\u{20E3}|'
+    r'[\u{10000}-\u{10FFFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}'
+    r'\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]',
+    unicode: true);
+
+/// Quita emojis de un texto de búsqueda: el backend responde 500 si los recibe.
+String quitarEmojis(String texto) =>
+    texto.replaceAll(_emojis, '').replaceAll(RegExp(r'\s+'), ' ').trim();

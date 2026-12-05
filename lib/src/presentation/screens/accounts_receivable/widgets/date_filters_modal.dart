@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:teki_app/src/presentation/widgets/selector/filtro_periodo_chips.dart';
 import 'package:teki_app/src/providers/accounts_receivable/accounts_receivable_notifier.dart';
 import 'package:teki_app/src/utils/constants.dart';
 
@@ -89,12 +90,30 @@ class _DateFiltersModalState extends ConsumerState<DateFiltersModal> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildDateGroup(
-          label: 'Fecha de emisión',
-          desde: _emisionDesde,
-          hasta: _emisionHasta,
-          onDesdeChanged: (d) => setState(() => _emisionDesde = d),
-          onHastaChanged: (d) => setState(() => _emisionHasta = d),
+        // La emisión usa el filtro de periodo de la app; el vencimiento sigue con
+        // desde/hasta porque admite fechas futuras (cuotas por vencer).
+        Text(
+          'Fecha de emisión',
+          style: GoogleFonts.raleway(
+            color: const Color(0xFF444444),
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
+        ),
+        const SizedBox(height: 10),
+        FiltroPeriodoChips(
+          padding: EdgeInsets.zero,
+          valor: _emisionDesde != null && _emisionHasta != null
+              ? PeriodoFiltro(_emisionDesde!, _emisionHasta!)
+              : null,
+          onChanged: (periodo) => setState(() {
+            _emisionDesde = periodo.desde;
+            _emisionHasta = periodo.hasta;
+          }),
+          onTodas: () => setState(() {
+            _emisionDesde = null;
+            _emisionHasta = null;
+          }),
         ),
         const SizedBox(height: 20),
         _buildDateGroup(

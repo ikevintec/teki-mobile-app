@@ -18,6 +18,14 @@ class PurchaseDetail {
   final double? importeTotal;
   final bool? eliminado;
   final bool? modificado;
+  // Afectación de la línea, cantidad gratuita y descuento por ítem (como la web).
+  final String? afectacionCompra;
+  final double? cantidadBonificada;
+  final double? tasaIgvCompra;
+  final double? montoBase;
+  final double? montoDescuento;
+  final double? porcentajeDescuento;
+  final String? codigoDescuento;
 
   PurchaseDetail({
     this.id,
@@ -33,6 +41,13 @@ class PurchaseDetail {
     this.importeTotal,
     this.eliminado,
     this.modificado,
+    this.afectacionCompra,
+    this.cantidadBonificada,
+    this.tasaIgvCompra,
+    this.montoBase,
+    this.montoDescuento,
+    this.porcentajeDescuento,
+    this.codigoDescuento,
   });
 
   factory PurchaseDetail.fromJson(Map<String, dynamic> json) => PurchaseDetail(
@@ -49,6 +64,13 @@ class PurchaseDetail {
     importeTotal: (json['importeTotal'] as num?)?.toDouble(),
     eliminado: json['eliminado'],
     modificado: json['modificado'],
+    afectacionCompra: json['afectacionCompra'],
+    cantidadBonificada: (json['cantidadBonificada'] as num?)?.toDouble(),
+    tasaIgvCompra: (json['tasaIgvCompra'] as num?)?.toDouble(),
+    montoBase: (json['montoBase'] as num?)?.toDouble(),
+    montoDescuento: (json['montoDescuento'] as num?)?.toDouble(),
+    porcentajeDescuento: (json['porcentajeDescuento'] as num?)?.toDouble(),
+    codigoDescuento: json['codigoDescuento'],
   );
 
   Map<String, dynamic> toJson() => {
@@ -65,5 +87,12 @@ class PurchaseDetail {
     'importeTotal': importeTotal,
     'eliminado': eliminado,
     'modificado': modificado,
+    'afectacionCompra': afectacionCompra,
+    'cantidadBonificada': cantidadBonificada,
+    'tasaIgvCompra': tasaIgvCompra,
+    'montoBase': montoBase,
+    'montoDescuento': montoDescuento,
+    'porcentajeDescuento': porcentajeDescuento,
+    'codigoDescuento': codigoDescuento,
   };
 }

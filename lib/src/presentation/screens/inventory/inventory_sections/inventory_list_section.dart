@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/data/models/teki_model/inventory.dart';
 import 'package:teki_app/src/data/models/teki_model/valor_inventario.dart';
+import 'package:teki_app/src/presentation/screens/inventory/widgets/ajustes_realizados_sheet.dart';
 import 'package:teki_app/src/presentation/screens/inventory/widgets/inventory_movements_sheet.dart';
 import 'package:teki_app/src/presentation/screens/inventory/widgets/inventory_valor_card.dart';
 import 'package:teki_app/src/providers/inventory/inventory_provider.dart';
@@ -79,6 +80,27 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
       builder: (ctx) => SizedBox(
         height: MediaQuery.of(ctx).size.height * 0.75,
         child: InventoryMovementsSheet(inventory: inventory),
+      ),
+    );
+  }
+
+  void _openAjustesSheet(Inventory item) {
+    final sesion = ref.read(sesionProvider);
+    final idPuntoVenta = ref.read(inventoryProvider).idPuntoVenta ?? item.puntoVenta?.id ?? sesion.office?.id;
+    if (idPuntoVenta == null) return;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.75,
+        child: AjustesRealizadosSheet(
+          idPuntoVenta: idPuntoVenta,
+          verCosto: sesion.hasPermission('PRODUCTOS_MOSTRAR_PRECIO_COMPRA'),
+        ),
       ),
     );
   }
@@ -184,6 +206,15 @@ class _InventoryListSectionState extends ConsumerState<InventoryListSection> {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _ajustarInventario(item);
+                },
+              ),
+            if (puedeAjustar)
+              _accionTile(
+                icon: Icons.history_rounded,
+                label: 'Ver ajustes realizados',
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openAjustesSheet(item);
                 },
               ),
             const SizedBox(height: 4),

@@ -7,6 +7,7 @@ import 'package:teki_app/src/data/models/teki_model/office.dart';
 import 'package:teki_app/src/data/models/teki_model/product.dart';
 import 'package:teki_app/src/data/repositories/inventory_adjustment_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/inventory_adjustment_repository.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/utils/notifications.dart';
 
 // Representa un lote/serie en el formulario de ajuste
@@ -56,16 +57,29 @@ class AdjustmentFormItem {
   /// Stock del producto en el punto de venta ANTES del ajuste
   final double stockActual;
 
+  /// Costo vigente del producto, en soles y sin IGV; null si no tiene o aún no se consultó.
+  final double? costoActual;
+  final bool costoCargado;
+
+  /// Costo por unidad que escribió el usuario, sin IGV; null si mantiene el vigente.
+  final double? costoUnitario;
+
   AdjustmentFormItem({
     required this.product,
     double? nuevoStock,
     this.concepto = 'AJUSTE',
     this.lotes = const [],
     this.stockActual = 0,
+    this.costoActual,
+    this.costoCargado = false,
+    this.costoUnitario,
   }) : nuevoStock = nuevoStock ?? stockActual;
 
+  /// Costo sin IGV con que quedará valorizado el movimiento.
+  double? get costoAplicado => delta > 0 ? (costoUnitario ?? costoActual) : costoActual;
+
   /// Diferencia: positivo = entrada, negativo = salida
-  double get delta => nuevoStock - stockActual;
+  double get delta => redondearCantidad(nuevoStock - stockActual);
 
   /// Tipo calculado automáticamente según el delta
   String get tipo => delta >= 0 ? 'ENTRADA' : 'SALIDA';
@@ -93,6 +107,19 @@ class AdjustmentFormItem {
     concepto: concepto ?? this.concepto,
     lotes: lotes ?? this.lotes,
     stockActual: stockActual ?? this.stockActual,
+    costoActual: costoActual,
+    costoCargado: costoCargado,
+    costoUnitario: costoUnitario,
+  );
+
+  AdjustmentFormItem conCostoActual(double? costo) => AdjustmentFormItem(
+    product: product, nuevoStock: nuevoStock, concepto: concepto, lotes: lotes, stockActual: stockActual,
+    costoActual: costo, costoCargado: true, costoUnitario: costoUnitario,
+  );
+
+  AdjustmentFormItem conCostoUnitario(double? costo) => AdjustmentFormItem(
+    product: product, nuevoStock: nuevoStock, concepto: concepto, lotes: lotes, stockActual: stockActual,
+    costoActual: costoActual, costoCargado: costoCargado, costoUnitario: costo,
   );
 }
 
@@ -165,6 +192,25 @@ class InventoryAdjustmentNotifier
   void updateNuevoStock(int index, double nuevoStock) {
     final updated = [...state.items];
     updated[index] = updated[index].copyWith(nuevoStock: nuevoStock);
+    state = state.copyWith(items: updated);
+  }
+
+  /// Consulta el costo vigente del producto para sugerirlo; si falla, el ajuste sigue igual que antes.
+  Future<void> cargarCostoActual(Product product, int idPuntoVenta) async {
+    if (product.id == null) return;
+    final costo = await adjustmentRepository.costoActual(product.id!, idPuntoVenta);
+    if (!mounted) return;
+    final index = state.items.indexWhere((i) => i.product.id == product.id);
+    if (index == -1) return;
+    final updated = [...state.items];
+    updated[index] = updated[index].conCostoActual(costo);
+    state = state.copyWith(items: updated);
+  }
+
+  /// Costo por unidad sin IGV que escribió el usuario; null vuelve al vigente.
+  void updateCostoUnitario(int index, double? costo) {
+    final updated = [...state.items];
+    updated[index] = updated[index].conCostoUnitario(costo != null && costo > 0 ? costo : null);
     state = state.copyWith(items: updated);
   }
 
@@ -304,6 +350,8 @@ class InventoryAdjustmentNotifier
             cantidad: i.cantidadEfectiva,
             concepto: i.concepto.isEmpty ? null : i.concepto,
             lotes: batchLotes,
+            // Solo una entrada lleva costo; la salida se valoriza sola con el costo vigente.
+            costoUnitario: i.delta > 0 ? i.costoUnitario : null,
           );
         }).toList(),
       );
@@ -341,7 +389,7 @@ class InventoryAdjustmentNotifier
     }
     final sum = item.sumAllLotes;
     final expected = item.nuevoStock;
-    if ((sum - expected).abs() > 0.001) {
+    if (!mismaCantidad(sum, expected)) {
       return 'Suma de lotes (${_fmt(sum)}) ≠ stock nuevo (${_fmt(expected)})';
     }
     return null;
@@ -358,8 +406,7 @@ class InventoryAdjustmentNotifier
     );
   }
 
-  String _fmt(double v) =>
-      v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+  String _fmt(double v) => formatCantidad(v);
 }
 
 class InventoryAdjustmentFormState {

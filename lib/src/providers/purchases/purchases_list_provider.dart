@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:teki_app/src/data/models/teki_model/purchase.dart';
 import 'package:teki_app/src/data/repositories/purchases_repository_impl.dart';
 import 'package:teki_app/src/domain/repositories/purchases_repository.dart';
+import 'package:teki_app/src/utils/periodo_filtro.dart';
 
 class PurchasesListState {
   final List<Purchase> purchases;
@@ -10,9 +11,8 @@ class PurchasesListState {
   final int page;
   final bool hasMore;
 
-  /// Mes filtrado (1..12) y año; por defecto el mes actual, como la web.
-  final int mes;
-  final int anio;
+  /// Periodo filtrado; por defecto el mes actual, como la web.
+  final PeriodoFiltro periodo;
   final String search;
 
   const PurchasesListState({
@@ -20,8 +20,7 @@ class PurchasesListState {
     this.loading = false,
     this.page = 0,
     this.hasMore = true,
-    required this.mes,
-    required this.anio,
+    required this.periodo,
     this.search = '',
   });
 
@@ -30,8 +29,7 @@ class PurchasesListState {
     bool? loading,
     int? page,
     bool? hasMore,
-    int? mes,
-    int? anio,
+    PeriodoFiltro? periodo,
     String? search,
   }) =>
       PurchasesListState(
@@ -39,8 +37,7 @@ class PurchasesListState {
         loading: loading ?? this.loading,
         page: page ?? this.page,
         hasMore: hasMore ?? this.hasMore,
-        mes: mes ?? this.mes,
-        anio: anio ?? this.anio,
+        periodo: periodo ?? this.periodo,
         search: search ?? this.search,
       );
 }
@@ -52,12 +49,12 @@ class PurchasesListNotifier extends StateNotifier<PurchasesListState> {
 
   PurchasesListNotifier(this._repo)
       : super(PurchasesListState(
-            mes: DateTime.now().month, anio: DateTime.now().year));
+            periodo: PeriodoFiltro.mes(DateTime.now().year, DateTime.now().month)));
 
   Map<String, dynamic> _params(int page) {
     final fmt = DateFormat('dd-MM-yyyy');
-    final desde = DateTime(state.anio, state.mes, 1);
-    final hasta = DateTime(state.anio, state.mes + 1, 0);
+    final desde = state.periodo.desde;
+    final hasta = state.periodo.hasta;
     return {
       'paginacion': 'true',
       'tipoOperacion': 'COMPRA',
@@ -108,8 +105,8 @@ class PurchasesListNotifier extends StateNotifier<PurchasesListState> {
     }
   }
 
-  Future<void> setMes(int mes, int anio) async {
-    state = state.copyWith(mes: mes, anio: anio);
+  Future<void> setPeriodo(PeriodoFiltro periodo) async {
+    state = state.copyWith(periodo: periodo);
     await loadFirstPage();
   }
 

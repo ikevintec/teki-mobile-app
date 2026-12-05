@@ -74,6 +74,29 @@ class ProductPreciosSection extends HookConsumerWidget {
                     ),
                   ],
                 ),
+                if (precioVentaConConversion(ref))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.orange.shade200),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            size: 18, color: Colors.orange),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Revisa el importe propuesto para la sede actual, sin recargos ni descuentos. La afectación determina el impuesto.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 ...preciosVenta.asMap().entries.map((entry) {
                   final index = entry.key;
@@ -81,6 +104,9 @@ class ProductPreciosSection extends HookConsumerWidget {
                     children: [
                       if (index != 0) const SizedBox(height: 40),
                       PriceEditBottomSheet(
+                        // Al quitar o agregar un precio, cada tarjeta se rehace con
+                        // sus valores (si no, los campos quedaban corridos).
+                        key: ValueKey('precio-${preciosVenta.length}-$index'),
                         index: index,
                         tiposPrecioVenta: tiposPrecioVenta,
                         formKey: formKey,
@@ -97,6 +123,17 @@ class ProductPreciosSection extends HookConsumerWidget {
   }
 }
 
+/// Aviso de conversión monetaria anterior; el impuesto depende de la afectación de la línea.
+bool precioVentaConConversion(WidgetRef ref) {
+  final form = ref.watch(productFormProvider);
+  final incluido = ref.watch(sesionProvider).config?.preciosIncluidoIgv == true;
+  // El flag anterior en No o vacío conserva su representación monetaria.
+  // Un producto nuevo no tiene flag guardado y se crea con igv en Sí.
+  final igvGuardado = form.product.id == null ? form.igv : form.product.igv;
+  // Esta diferencia de importe no es IGV fiscal en un exonerado o inafecto.
+  return incluido && igvGuardado != true;
+}
+
 class PriceEditBottomSheet extends HookConsumerWidget {
   final int index;
   final List<Map<String, String>> tiposPrecioVenta;
@@ -109,12 +146,43 @@ class PriceEditBottomSheet extends HookConsumerWidget {
     required this.formKey,
   });
 
+  Future<void> _quitarPrecio(BuildContext context, WidgetRef ref) async {
+    final precio = ref.read(productFormProvider).preciosVenta[index];
+    if (precio.id != null) {
+      final confirmar = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Eliminar precio'),
+          content: Text('Se eliminará el precio «${precio.nombre ?? ''}» del producto. ¿Continuar?'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Eliminar')),
+          ],
+        ),
+      );
+      if (confirmar != true) return;
+    }
+    // El datasource ya avisa al usuario si el backend no lo permite.
+    try {
+      await ref.read(productFormProvider.notifier).removePrice(index);
+    } catch (e) {
+      debugPrint('No se pudo eliminar el precio: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    List<Map<String, String>> tiposPrecioVentaFiltrado =
-        tiposPrecioVenta.sublist(index == 0 ? 0 : 1);
-
     final precioVenta = ref.watch(productFormProvider).preciosVenta[index];
+    // «Por defecto» solo se elige en el primero, pero un precio ya guardado así
+    // (p. ej. por punto de venta) debe verse en su selector, no en blanco.
+    final List<Map<String, String>> tiposPrecioVentaFiltrado = index == 0 ||
+            precioVenta.tipoPrecio == tiposPrecioVenta.first['value']
+        ? tiposPrecioVenta
+        : tiposPrecioVenta.sublist(1);
     final nombreController =
         useTextEditingController(text: precioVenta.nombre ?? "");
     final utilidadController = useTextEditingController(
@@ -152,6 +220,20 @@ class PriceEditBottomSheet extends HookConsumerWidget {
       });
       return null;
     }, [precioVenta.unidadesMayoreo]);
+
+    final neto = ref
+        .read(productFormProvider.notifier)
+        .precioNetoDeVenta(precioVenta.precio ?? 0.0);
+    final netoController = useTextEditingController();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        netoController.text = formatDouble(neto);
+      });
+      return null;
+    }, [neto]);
+
+    final propuesto = ref.read(productFormProvider.notifier).precioVentaPropuesto(precioVenta.precio ?? 0);
+    final moneda = ref.watch(productFormProvider).moneda;
 
     final bool isReadOnly = precioVenta.tipoPrecio != "ESPECIAL";
     // Unidades mayoreo solo aplica al tipo MAYOREO (no a ESPECIAL ni por defecto).
@@ -234,6 +316,12 @@ class PriceEditBottomSheet extends HookConsumerWidget {
                       },
                     ),
                   ),
+                  if ((propuesto - (precioVenta.precio ?? 0)).abs() > 0.000001)
+                    SizedBox(
+                      width: constraints.maxWidth,
+                      child: Text('Importe propuesto: ${formatExchange(moneda: moneda)} ${formatDouble(propuesto)}',
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ),
                   SizedBox(
                     width: halfWidth,
                     child: TextFieldSection(
@@ -249,6 +337,7 @@ class PriceEditBottomSheet extends HookConsumerWidget {
                     child: TextFieldSection(
                       label: "Precio Venta Neto",
                       hint: "",
+                      controller: netoController,
                       isReadOnly: true,
                       inputType: TextInputType.number,
                     ),
@@ -341,9 +430,7 @@ class PriceEditBottomSheet extends HookConsumerWidget {
           child: IconButton(
             icon: const Icon(Icons.close,
                 size: 20, color: Colors.red),
-            onPressed: () {
-              ref.read(productFormProvider.notifier).removePrice(index);
-            },
+            onPressed: () => _quitarPrecio(context, ref),
           ),
         ),
       ],

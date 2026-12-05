@@ -2,6 +2,7 @@ import 'package:teki_app/src/data/services/distribuidor/comercial_service.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:teki_app/src/data/models/general/exchange.dart';
 import 'package:teki_app/src/data/models/teki_model/check.dart';
 import 'package:teki_app/src/data/models/teki_model/command_detail.dart';
 import 'package:teki_app/src/data/models/teki_model/command_detail_group_option.dart';
@@ -22,6 +23,7 @@ import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/providers/quotation/quotation_view_provider.dart';
 import 'package:teki_app/src/providers/sale/customer/customer_sale_provider.dart';
 import 'package:teki_app/src/providers/sale/products/helpers/products_sale_notifier_setters.dart';
+import 'package:teki_app/src/providers/sale/products/helpers/ticket_detail_helper.dart';
 import 'package:teki_app/src/providers/sale/products/helpers/edit_sale_series_availability.dart';
 import 'package:teki_app/src/providers/sale/products/local_products_provider.dart';
 import 'package:teki_app/src/providers/sale/sale_provider.dart';
@@ -250,6 +252,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
         productsSaleNotifier.setProductsSaleEntity(
           ticketFromQuotation.items ?? [],
           monedaOrigen: ticketFromQuotation.codigoMoneda,
+          conservarPactos: true,
         );
         productsSaleNotifier.setIncIgv(ticketFromQuotation.incIgv ?? true);
         productsSaleNotifier.setCurrency(
@@ -268,6 +271,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
         productsSaleNotifier.setProductsSaleEntity(
           ticketFromQuotation.items ?? [],
           monedaOrigen: ticketFromQuotation.codigoMoneda,
+          conservarPactos: true,
         );
         productsSaleNotifier.setIncIgv(ticketFromQuotation.incIgv ?? true);
         productsSaleNotifier.setCurrency(
@@ -308,6 +312,14 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
     state = state.copyWith(
       productsSales: List.from(state.productsSales)..removeAt(index),
     );
+    calculoTotal();
+  }
+
+  /// Deshace [removeProductSale]: vuelve a poner la línea donde estaba.
+  void restoreProductSale(int index, TicketDetail linea) {
+    final lineas = List<TicketDetail>.from(state.productsSales);
+    lineas.insert(index.clamp(0, lineas.length), linea);
+    state = state.copyWith(productsSales: lineas);
     calculoTotal();
   }
 
@@ -352,6 +364,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
       // Convertir CommandDetail → TicketDetail usando getPriceProduct (mismo método que la búsqueda de productos)
       final sesion = ref.read(sesionProvider);
       final items = <TicketDetail>[];
+      final monedaVenta = state.currency?.codigoMoneda ?? 'PEN';
 
       for (final detail in (check.items ?? [])) {
         if (detail.estadoComandaDetalle?.toUpperCase() == 'CANCELADO') continue;
@@ -391,7 +404,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
             producto: detail.producto,
             comandaDetalle: detail,
             monedaOriginal: detail.producto!.moneda ?? 'PEN',
-            precioCompraUnitario: detail.producto!.precioCompra ?? 0,
+            precioCompraUnitario: costoCatalogoEnMoneda(detail.producto!, monedaVenta, state.currencies),
             porcentajeOtrosCargos: detail.producto!.tipoProducto == 'PLAN'
                 ? detail.producto!.porcentajeOtrosCargos
                 : null,
@@ -447,7 +460,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
               producto: option.producto,
               comandaDetalle: detail, // heredar del padre para bloqueo
               monedaOriginal: option.producto!.moneda ?? 'PEN',
-              precioCompraUnitario: option.producto!.precioCompra ?? 0,
+              precioCompraUnitario: costoCatalogoEnMoneda(option.producto!, monedaVenta, state.currencies),
             ),
           );
         }
@@ -495,7 +508,7 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
           );
         }
       }
-      setProductsSaleEntity(items, monedaOrigen: 'PEN');
+      setProductsSaleEntity(items, monedaOrigen: 'PEN', conservarPactos: true);
 
       // Vincular la cuenta y pedido de restaurante al ticket
       final ticketNotifier = ref.read(ticketProvider.notifier);
@@ -513,6 +526,23 @@ class ProductsSaleNotifier extends StateNotifier<ProductsSaleState>
     } finally {
       setLoading(false);
     }
+  }
+}
+
+/// Costo de catálogo de un producto de la comanda, llevado de la moneda del
+/// producto a la de la venta (igual que al agregar un producto a mano). Sin
+/// tipo de cambio queda en 0: el servidor lo calcula al guardar.
+double costoCatalogoEnMoneda(Product producto, String monedaVenta, List<Currency> currencies) {
+  final costo = producto.precioCompra ?? producto.precioCompraUnidad ?? 0;
+  final monedaProducto = producto.moneda ?? 'PEN';
+  if (costo == 0 || monedaProducto == monedaVenta) return costo;
+  try {
+    return exchange(
+      Exchance(codigoMonedaOrigen: monedaProducto, codigoMonedaDestino: monedaVenta, montoOrigen: costo),
+      currencies,
+    );
+  } catch (_) {
+    return 0;
   }
 }
 

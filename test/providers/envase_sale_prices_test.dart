@@ -263,6 +263,41 @@ void main() {
     },
   );
 
+  test('retornable con tarifa neta conserva el importe al cambiar moneda', () {
+    final catalogo = product.copyWith(
+      igv: false,
+      preciosVenta: [
+        ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: 28 / 1.18),
+        ProductPrice(tipoPrecio: 'ESPECIAL', precio: 12 / 1.18, paraCanje: true),
+      ],
+    );
+    final h = SaleHarness(initial(testLine(), incIgv: false).copyWith(productsSales: []));
+    addTearDown(h.dispose);
+    h.setProductsSales(catalogo, null);
+    h.setCantidadProductSale(0, 2);
+    expect(h.ref.sink.ticket.totalVenta, closeTo(24, 1e-9));
+    h.setCurrency('USD');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(6, 1e-9));
+    h.setCurrency('PEN');
+    expect(h.ref.sink.ticket.totalVenta, closeTo(24, 1e-9));
+
+    h.setPrecioProductSale(0, 19);
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(19 / 4, 1e-9));
+    h.setCurrency('PEN');
+    expect(h.snapshot.productsSales.single.valorUnitario, closeTo(19, 1e-9));
+
+    h.agregarProductoConPrecioManual(catalogo, 21);
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.last.valorUnitario, closeTo(21 / 4, 1e-9));
+    h.setCurrency('PEN');
+    expect(h.snapshot.productsSales.last.valorUnitario, closeTo(21, 1e-9));
+
+    h.precioComercial(0, ProductPrice(precio: 23));
+    h.setCurrency('USD');
+    expect(h.snapshot.productsSales.first.valorUnitario, closeTo(23 / 4, 1e-9));
+  });
+
   test(
     'cantidad sincronizada desde formulario usa mayoreo en moneda de venta sin cambiar costos',
     () {

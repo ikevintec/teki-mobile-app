@@ -14,5 +14,6 @@ abstract class ProductsDatasource {
   Future<List<Product>> getProductsByBrand(String brand);
   Future<Product> createProduct(Product product);
   Future<Product> updateProduct(Product product);
+  Future<void> deleteProductPrice(int id);
 
 }

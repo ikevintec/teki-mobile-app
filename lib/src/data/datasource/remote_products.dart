@@ -236,4 +236,22 @@ class RemoteProducts extends ProductsDatasource {
       return Future.error(e.toString());
     }
   }
+
+  /// El PUT de /products no borra precios comerciales ausentes: su baja va por este endpoint.
+  @override
+  Future<void> deleteProductPrice(int id) async {
+    try {
+      await dio.delete('/product-prices/$id');
+    } on DioException catch (e) {
+      if (e.message == 'SESSION_EXPIRED') {
+        throw Exception('Sesión expirada');
+      }
+      final resData = e.response?.data;
+      final mensaje = (resData is Map ? (resData['mensaje'] ?? resData['message']) : null) ??
+          e.message ??
+          NetworkMessages.unreachable;
+      errorNotification('No se pudo eliminar el precio: $mensaje');
+      return Future.error(mensaje);
+    }
+  }
 }

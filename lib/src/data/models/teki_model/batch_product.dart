@@ -72,7 +72,7 @@ class BatchProduct {
     'talla': talla,
     'color': color,
     'fechaFabricacion': fechaFabricacion?.toIso8601String(),
-    'fechaVencimiento': fechaVencimiento?.toIso8601String(),
+    'fechaVencimiento': fechaVencimiento?.toUtc().toIso8601String(),
     'precioCompra': precioCompra,
     'modificado': modificado,
     'eliminado': eliminado,

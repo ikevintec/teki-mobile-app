@@ -38,6 +38,10 @@ class Purchase {
   final String? observacion;
   final List<TicketFee>? cuotas;
   final bool? tieneNotaCredito;
+  // Descuentos por ítem resumidos en la cabecera (el backend resta montoDescuento del total).
+  final double? montoBase;
+  final double? montoDescuento;
+  final double? descuentoPorItem;
 
   Purchase({
     this.id,
@@ -69,6 +73,9 @@ class Purchase {
     this.observacion,
     this.cuotas,
     this.tieneNotaCredito,
+    this.montoBase,
+    this.montoDescuento,
+    this.descuentoPorItem,
   });
 
   factory Purchase.fromJson(Map<String, dynamic> json) => Purchase(
@@ -101,13 +108,17 @@ class Purchase {
     observacion: json['observacion'],
     cuotas: (json['cuotas'] as List?)?.map((e) => TicketFee.fromJson(e)).toList(),
     tieneNotaCredito: json['tieneNotaCredito'],
+    montoBase: (json['montoBase'] as num?)?.toDouble(),
+    montoDescuento: (json['montoDescuento'] as num?)?.toDouble(),
+    descuentoPorItem: (json['descuentoPorItem'] as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'tipoComprobante': tipoComprobante,
     'comprobante': comprobante,
-    'fecha': fecha?.toIso8601String(),
+    // En UTC: sin zona, el backend (Jackson en UTC) la guardaba 5 h antes.
+    'fecha': fecha?.toUtc().toIso8601String(),
     'numeroDocumentoProveedor': numeroDocumentoProveedor,
     'nombreProveedor': nombreProveedor,
     'proveedor': proveedor?.toJson(),
@@ -127,10 +138,13 @@ class Purchase {
     'anulado': anulado,
     'motivoAnulacion': motivoAnulacion,
     'estado': estado,
-    'fechaEntrega': fechaEntrega?.toIso8601String(),
+    'fechaEntrega': fechaEntrega?.toUtc().toIso8601String(),
     'incIgv': incIgv,
     'igv': igv,
     'observacion': observacion,
     'cuotas': cuotas?.map((e) => e.toJson()).toList(),
+    'montoBase': montoBase,
+    'montoDescuento': montoDescuento,
+    'descuentoPorItem': descuentoPorItem,
   };
 }

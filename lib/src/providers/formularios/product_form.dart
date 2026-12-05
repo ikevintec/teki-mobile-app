@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:teki_app/src/utils/price.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
@@ -200,8 +201,11 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
   }
 
   /// El switch «IGV» edita la afectación (10 gravado / 20 exonerado); el flag igv del producto ya no se edita.
+  /// Al apagarlo vuelve a la afectación no gravada que tenía el producto (30 inafecto no pasa a 20).
   void setGravado(bool gravado) {
-    state = state.copyWith(tipoAfectacion: gravado ? '10' : '20');
+    final original = state.product.tipoAfectacion ?? '';
+    final noGravada = original.isEmpty || original == '10' ? '20' : original;
+    state = state.copyWith(tipoAfectacion: gravado ? '10' : noGravada);
     changePrice();
   }
 
@@ -294,16 +298,36 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     changePrice();
   }
 
-  void removePrice(int index) {
-    if (state.preciosVenta.length > 1) {
-      state = state.copyWith(
-        preciosVenta: [
-          ...state.preciosVenta.sublist(0, index),
-          ...state.preciosVenta.sublist(index + 1),
-        ],
-      );
+  /// Quita el precio. Uno ya guardado se da de baja en el backend, como la web:
+  /// el PUT de /products conserva los precios comerciales que no llegan.
+  Future<void> removePrice(int index) async {
+    if (_quitandoPrecio ||
+        state.preciosVenta.length <= 1 ||
+        index >= state.preciosVenta.length) {
+      return;
     }
+    final precio = state.preciosVenta[index];
+    final id = precio.id;
+    if (id != null) {
+      _quitandoPrecio = true;
+      try {
+        await productsRepository.deleteProductPrice(id);
+      } finally {
+        _quitandoPrecio = false;
+      }
+    }
+    // Tras el await la lista pudo cambiar: se quita el mismo precio, no el índice.
+    final lista = state.preciosVenta;
+    final posicion = id != null
+        ? lista.indexWhere((p) => p.id == id)
+        : lista.indexWhere((p) => identical(p, precio));
+    if (posicion < 0 || lista.length <= 1) return;
+    state = state.copyWith(
+      preciosVenta: [...lista]..removeAt(posicion),
+    );
   }
+
+  bool _quitandoPrecio = false;
 
   void modifyPrecioVenta(int index,
       ProductPrice Function(ProductPrice) updateFn, bool modifyName) {
@@ -343,15 +367,22 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       final afectacion = product.tipoAfectacion ?? '';
       final gravado = afectacion.isEmpty || afectacion == '10';
       final precioCompra = product.precioCompra ?? 0.0;
+      final netoGuardado = product.precioCompraNeto ?? 0.0;
       final precioCompraNeto = !gravado &&
               precioCompraIncImp &&
               product.tipoProducto != 'PAQUETE' &&
               precioCompra != 0
           ? precioCompra
-          : product.precioCompraNeto ?? 0.0;
+          // Como la web: si falta el neto se deriva del precio de compra con IGV.
+          : precioCompraIncImp && precioCompra != 0 && netoGuardado == 0
+              ? (gravado && (product.igv ?? true)
+                  ? precioCompra / (1 + (ref.read(sesionProvider).config?.igv ?? 0.18))
+                  : precioCompra)
+              : netoGuardado;
       final precioCompraTemporal = precioCompraIncImp
           ? precioCompra
           : product.precioCompraNeto ?? precioCompra;
+      final double factor = product.factor ?? 1;
       state = state.copyWith(
         nombre: product.nombre ?? '',
         codigo: product.codigo ?? '',
@@ -372,7 +403,7 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         unidad: product.unidad ?? state.unidades[0],
         unidadAlternativa: product.unidadAlternativa ?? state.unidades[0],
         moneda: product.moneda ?? 'PEN',
-        factor: product.factor ?? 1,
+        factor: factor,
         igv: product.igv ?? true,
         tipoAfectacion: (product.tipoAfectacion ?? '').isEmpty ? '10' : product.tipoAfectacion!,
         validacionLote: product.validacionLote ?? false,
@@ -394,6 +425,9 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
         precioCompraNeto: precioCompraNeto,
         precioCompraIncImp: precioCompraIncImp,
         precioCompra: precioCompra,
+        // Igual que changePrice: sin esto la utilidad de cada precio editado sale 0 %.
+        precioCompraPorPieza: factor != 0 ? precioCompra / factor : 0.0,
+        precioCompraNetoPorPieza: factor != 0 ? precioCompraNeto / factor : 0.0,
         mostrarEnWeb: product.mostrarEnWeb ?? false,
         mostrarEnRestaurante: product.mostrarEnRestaurante ?? false,
         favorito: product.favorito ?? false,
@@ -445,7 +479,8 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     final config = ref.read(sesionProvider).config;
     // Solo un gravado (afectación 10) cuyo precio guardado incluye IGV lleva IGV en la compra, como en la web.
     final llevaIgv = state.tipoAfectacion == '10' && state.igv;
-    final igvAmount = config!.igv;
+    // Como el backend: sin tasa propia de la empresa rige el parámetro global (18 %).
+    final igvAmount = config?.igv ?? 0.18;
     final precioCompraIncImp = state.precioCompraIncImp;
     final precioCompraTemporal = state.precioCompraTemporal;
     final factor = state.factor;
@@ -457,13 +492,13 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     } else {
       if (precioCompraIncImp) {
         state = state.copyWith(
-          precioCompraNeto: (precioCompraTemporal / (1.0 + igvAmount!)),
+          precioCompraNeto: (precioCompraTemporal / (1.0 + igvAmount)),
           precioCompra: precioCompraTemporal,
         );
       } else {
         state = state.copyWith(
           precioCompraNeto: precioCompraTemporal,
-          precioCompra: (precioCompraTemporal * (1.0 + igvAmount!)),
+          precioCompra: (precioCompraTemporal * (1.0 + igvAmount)),
         );
       }
     }
@@ -489,22 +524,41 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
     }
   }
 
+  double precioVentaPropuesto(double precio) {
+    final sesion = ref.read(sesionProvider);
+    final producto = state.product.id == null
+        ? Product(igv: true, tipoAfectacion: state.tipoAfectacion,
+            envaseRetornable: state.envaseRetornable, productoEnvase: state.productoEnvase)
+        : state.product.copyWith(tipoAfectacion: state.tipoAfectacion,
+            envaseRetornable: state.envaseRetornable, productoEnvase: state.productoEnvase);
+    return precioCobroCatalogo(producto, precio, igv: sesion.config?.igv ?? 0.18,
+        incluyeIgv: sesion.config?.preciosIncluidoIgv == true,
+        retornoEnvase: sesion.config?.permitirRetornoEnvase == true, office: sesion.office);
+  }
+
+  /// Como la web: un gravado cuyo precio incluye IGV guarda el neto sin IGV; los demás, el mismo precio.
+  double precioNetoDeVenta(double precio) {
+    final flagVenta = state.product.id == null ? state.igv : state.product.igv;
+    final llevaIgv = state.tipoAfectacion == '10' && flagVenta == true;
+    if (!llevaIgv) return precio;
+    final tasa = ref.read(sesionProvider).config?.igv ?? 0.18;
+    return precio / (1.0 + tasa);
+  }
+
   //imprimir el estado actual
+  /// Arma el producto a enviar sin tocar el estado: si el guardado falla, el
+  /// formulario queda igual y se puede reintentar.
   Product formTomodel() {
-    for (int i = 0; i < state.preciosVenta.length; i++) {
-      ProductPrice precioVenta = state.preciosVenta[i];
-      state = state.copyWith(
-        preciosVenta: [
-          ...state.preciosVenta.sublist(0, i),
-          precioVenta.copyWith(
-            nombre: state.preciosVenta[i].tipoPrecio == 'ESPECIAL'
-                ? state.preciosVenta[i].nombre
-                : '',
-          ),
-          ...state.preciosVenta.sublist(i + 1),
-        ],
-      );
-    }
+    final preciosVenta = [
+      for (final precioVenta in state.preciosVenta)
+        precioVenta.copyWith(
+          nombre: precioVenta.tipoPrecio == 'ESPECIAL' ? precioVenta.nombre : '',
+          precioNeto: precioNetoDeVenta(precioVenta.precio ?? 0.0),
+        ),
+    ];
+    // Sin precio de compra no se envía ninguno de los dos: el backend conserva
+    // el costo guardado en vez de quedar con precio anterior y neto en 0.
+    final sinPrecioCompra = state.precioCompra == 0.0;
     return state.product.copyWith(
       nombre: state.nombre,
       codigo: state.codigo,
@@ -525,11 +579,11 @@ class ProductFormNotifier extends StateNotifier<ProductFormState>
       validacionLote: state.validacionLote,
       tipoLote: state.tipoLote.toUpperCase(),
       tipoProducto: state.tipoProducto,
-      preciosVenta: state.preciosVenta,
+      preciosVenta: preciosVenta,
       preciosPorPuntoVenta: state.preciosPorPuntoVenta,
-      precioCompraNeto: state.precioCompraNeto,
+      precioCompraNeto: sinPrecioCompra ? null : state.precioCompraNeto,
       precioCompraIncImp: state.precioCompraIncImp,
-      precioCompra: state.precioCompra == 0.0 ? null : state.precioCompra,
+      precioCompra: sinPrecioCompra ? null : state.precioCompra,
       mostrarEnWeb: state.mostrarEnWeb,
       mostrarEnRestaurante: state.mostrarEnRestaurante,
       favorito: state.favorito,

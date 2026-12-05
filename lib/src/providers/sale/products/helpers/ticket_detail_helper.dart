@@ -33,11 +33,15 @@ TicketDetail getTicketDetail({
     conCanje: devolvioEnvase,
   );
   final comercial = sesion.comercial;
-  final precioAplicado = precioManual==null?comercial?.elegir(product,sesion.office?.id,quantity ?? 1):null;
-  final tipo = comercial?.tipo(precioManual==null?precioAplicado?.tipoComercialId:comercial.cabecera);
+  final contenido = devolvioEnvase && comercial?.activo == true
+      ? tarifaContenidoEnvase(product, sesion, quantity ?? 1) : null;
+  final precioAplicado = precioManual == null
+      ? contenido ?? comercial?.elegir(product, sesion.office?.id, quantity ?? 1) : null;
+  final idTipo = precioManual == null ? precioAplicado?.tipoComercialId : (devolvioEnvase ? null : comercial?.cabecera);
+  final tipo = comercial?.tipo(idTipo);
   return TicketDetail(uuid: const Uuid().v4(),
     tipoPrecioInicialId: comercial?.cabecera,
-    tipoComercialId: precioManual==null?precioAplicado?.tipoComercialId:comercial?.cabecera,
+    tipoComercialId: idTipo,
     tipoComercialNombre: tipo?['nombre'] as String?,
     tipoComercialCategoria: tipo?['categoria'] as String?,
     productoPrecioId: precioAplicado?.id, precioReferencia: precioAplicado?.precio,
@@ -74,16 +78,13 @@ TicketDetail getTicketDetail({
   );
 }
 
-/// Precios elegidos/pactados y retornables manuales conservan su importe.
+/// Todo precio manual o pactado conserva su importe al cambiar cantidad.
 /// El mayoreo tradicional conserva su selección automática por cantidad.
 bool conservaPrecioAlCambiarCantidad(TicketDetail linea, SesionState sesion,
     {bool isPedido = false, bool isQuotation = false}) =>
     linea.esBonificacion == true ||
-    (linea.tipoComercialId != null &&
-        ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio)) ||
-    (linea.precioManual &&
-        (isPedido || manejaEnvaseRetornable(linea.producto, sesion,
-            isQuotation: isQuotation)));
+    ['ACCIONES', 'MANUAL', 'PACTADO'].contains(linea.origenPrecio) ||
+    (linea.origenPrecio == null && linea.precioManual);
 
 TicketDetail changeQtyTicketDetail({
   required TicketDetail ticketDetail,
@@ -97,21 +98,19 @@ TicketDetail changeQtyTicketDetail({
     return ticketDetail.copyWith(cantidad: quantity);
   }
   sesion = sesionParaLinea(ticketDetail, sesion);
-  final newPrice = getAutomaticPrice(
-    ticketDetail.producto!,
-    sesion,
-    quantity,
-    conCanje:
-        ticketDetail.devolvioEnvase == true ||
-        ticketDetail.prestamoEnvase == true,
-  );
+  final producto = ticketDetail.producto!;
+  final conCanje = ticketDetail.devolvioEnvase == true || ticketDetail.prestamoEnvase == true;
+  final newPrice = getAutomaticPrice(producto, sesion, quantity, conCanje: conCanje);
   final comercial = sesion.comercial;
-  final precio = comercial?.activo == true ? comercial!.elegir(ticketDetail.producto!, sesion.office?.id, quantity) : null;
+  final contenido = comercial?.activo == true && conCanje ? tarifaContenidoEnvase(producto, sesion, quantity) : null;
+  final precio = contenido ?? comercial?.elegir(producto, sesion.office?.id, quantity);
   final tipo = comercial?.tipo(precio?.tipoComercialId);
   return ticketDetail.copyWith(
+    reemplazarAtribucionPrecio: comercial?.activo == true,
     tipoComercialId: precio?.tipoComercialId, tipoComercialNombre: tipo?['nombre'] as String?,
     tipoComercialCategoria: tipo?['categoria'] as String?, productoPrecioId: precio?.id,
     precioReferencia: precio?.precio,
+    origenPrecio: comercial?.activo == true ? 'AUTOMATICO' : null,
     cantidad: quantity,
     precioVentaUnitario: newPrice,
     montoOriginal: newPrice,
@@ -174,6 +173,8 @@ ProductsSaleState setPriceExchange({
   required ProductsSaleState state,
   required int index,
   required SesionState sesion,
+  bool montoEnBaseDeVenta = false,
+  bool montoBruto = false,
 }) {
   final product = state.productsSales[index].producto;
   final Exchance tipoCambioRequest = Exchance(
@@ -185,7 +186,12 @@ ProductsSaleState setPriceExchange({
   if (state.incIgv) {
     return setPrice(state, index, precioVentaUnitario, true, false);
   } else {
-    if (product != null && product.igv != true) {
+    if (montoBruto) {
+      final afectacion = state.productsSales[index].codigoTipoAfectacionIgv;
+      final factorIgv = esGravado(afectacion) ? 1 + (sesion.config?.igv ?? 0) : 1.0;
+      return setPrice(state, index, precioVentaUnitario / factorIgv, false, false);
+    }
+    if (!montoEnBaseDeVenta && product != null && conviertePrecioRegistrado(product)) {
       return setPrice(
         state,
         index,
@@ -324,46 +330,38 @@ double getAutomaticPrice(
   if (!productoConEnvase(product, sesion)) {
     return getPriceProduct(product, office, ops);
   }
-  final precios = product.preciosVenta ?? const <ProductPrice>[];
-  if (conCanje) {
-    final porPuntoVenta = product.preciosPorPuntoVenta ?? false;
-    final canje = precios
-        .where(
-          (p) =>
-              p.paraCanje == true &&
-              p.precio != null &&
-              (porPuntoVenta
-                  ? p.puntoVenta?.id == office.id
-                  : p.puntoVenta == null) &&
-              (p.tipoPrecio != 'MAYOREO' || (p.unidadesMayoreo ?? 0) <= qty),
-        )
-        .toList();
-    final mayoreo = canje.where((p) => p.tipoPrecio == 'MAYOREO').toList()
-      ..sort(
-        (a, b) => (b.unidadesMayoreo ?? 0).compareTo(a.unidadesMayoreo ?? 0),
-      );
-    final elegido = mayoreo.isNotEmpty
-        ? mayoreo.first
-        : canje.isNotEmpty
-        ? canje.first
-        : null;
-    if (elegido != null) {
-      return getPriceProduct(
-        product.copyWith(
-          preciosVenta: [elegido.copyWith(tipoPrecio: 'POR_DEFECTO')],
-        ),
-        office,
-        ops,
-      );
-    }
+  final contenido = conCanje ? tarifaContenidoEnvase(product, sesion, qty) : null;
+  if (contenido != null) {
+    return getPriceProduct(
+      product.copyWith(preciosPorPuntoVenta: false, preciosVenta: [
+        ProductPrice(tipoPrecio: 'POR_DEFECTO', precio: contenido.precio),
+      ]),
+      office,
+      {...ops, 'comercial': null},
+    );
   }
   return getPriceProduct(
     product.copyWith(
-      preciosVenta: precios.where((p) => p.paraCanje != true).toList(),
+      preciosVenta: (product.preciosVenta ?? []).where((p) => p.paraCanje != true).toList(),
     ),
     office,
     ops,
   );
+}
+
+/// Tarifa de contenido aplicable en la sede y a esta cantidad.
+ProductPrice? tarifaContenidoEnvase(Product product, SesionState sesion, double cantidad) {
+  if (!productoConEnvase(product, sesion)) return null;
+  final porSede = product.preciosPorPuntoVenta == true;
+  final elegibles = (product.preciosVenta ?? []).where((p) =>
+    p.paraCanje == true && p.precio != null && p.estado != false && p.eliminado != true &&
+    p.canalVentaId == null &&
+    (porSede ? p.puntoVenta?.id == sesion.office?.id : p.puntoVenta == null) &&
+    (p.tipoPrecio != 'MAYOREO' || ((p.unidadesMayoreo ?? 0) > 0 && p.unidadesMayoreo! <= cantidad))
+  ).toList();
+  final mayoreo = elegibles.where((p) => p.tipoPrecio == 'MAYOREO').toList()
+    ..sort((a, b) => b.unidadesMayoreo!.compareTo(a.unidadesMayoreo!));
+  return mayoreo.firstOrNull ?? elegibles.firstOrNull;
 }
 
 SesionState sesionParaLinea(TicketDetail linea,SesionState sesion) {

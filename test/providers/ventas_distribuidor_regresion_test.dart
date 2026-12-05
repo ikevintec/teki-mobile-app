@@ -256,7 +256,7 @@ void main() {
       },
     );
     test(
-      'mayoreo tradicional conserva comportamiento previo después de precio manual incIgv=$incIgv',
+      'precio manual tradicional prevalece sobre mayoreo al cambiar cantidad incIgv=$incIgv',
       () {
         final h = venta(comercial: false, manual: false, incIgv: incIgv);
         addTearDown(h.dispose);
@@ -264,9 +264,12 @@ void main() {
         h.setCantidadProductSale(0, 5);
         expect(
           h.snapshot.productsSales.single.precioVentaUnitario,
-          closeTo(80, .00001),
+          closeTo(70, .00001),
         );
-        expect(h.ref.sink.ticket.totalVenta, closeTo(400, .00001));
+        expect(h.ref.sink.ticket.totalVenta, closeTo(350, .00001));
+        expect(h.snapshot.productsSales.single.precioManual, isTrue);
+        h.setCantidadProductSale(0, 1);
+        expect(h.ref.sink.ticket.totalVenta, closeTo(70, .00001));
       },
     );
   }

@@ -5,16 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:teki_app/src/data/models/teki_model/currency.dart';
 import 'package:teki_app/src/data/models/teki_model/supplier.dart';
+import 'package:teki_app/src/data/repositories/currency_repository_impl.dart';
 import 'package:teki_app/src/data/repositories/purchases_repository_impl.dart';
 import 'package:teki_app/src/presentation/screens/product/widget/product_picker_sheet.dart';
+import 'package:teki_app/src/presentation/screens/purchases/widgets/lotes_compra_sheet.dart';
 import 'package:teki_app/src/presentation/widgets/app_bar/custom_app_bar.dart';
 import 'package:teki_app/src/presentation/widgets/barcode_scanner/barcode_scanner_sheet.dart';
 import 'package:teki_app/src/providers/config/config.dart';
 import 'package:teki_app/src/providers/products/products.dart';
 import 'package:teki_app/src/providers/purchases/purchase_form_provider.dart';
 import 'package:teki_app/src/utils/constants.dart';
+import 'package:teki_app/src/utils/formats.dart';
 import 'package:teki_app/src/utils/notifications.dart';
+import 'package:teki_app/src/utils/serie_numero.dart';
 
 class CreatePurchaseScreen extends ConsumerStatefulWidget {
   const CreatePurchaseScreen({super.key});
@@ -25,6 +30,8 @@ class CreatePurchaseScreen extends ConsumerStatefulWidget {
 }
 
 class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
+  // Cubre también la carga del tipo de cambio, antes de que submit marque submitting.
+  bool _enviando = false;
   static final _fmt = NumberFormat('#,##0.00', 'en_US');
   static final _fmtFecha = DateFormat('dd/MM/yyyy');
 
@@ -45,11 +52,20 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
   }
 
   // ── Items ─────────────────────────────────────────────────────────────
+  // Como la web: la compra usa la tasa general (18 %), no la reducida de la
+  // empresa (restaurantes 10.5 %), que solo aplica a sus ventas.
+  double _igvCompra() {
+    final config = ref.read(sesionProvider).config;
+    return config?.igvPorDefecto ?? config?.igv ?? 0.18;
+  }
+
   Future<void> _agregarProducto() async {
     final producto = await ProductPickerSheet.show(context,
         titulo: 'Agregar producto a la compra');
     if (producto == null) return;
-    final error = ref.read(purchaseFormProvider.notifier).addProduct(producto);
+    final error = ref
+        .read(purchaseFormProvider.notifier)
+        .addProduct(producto, igvRate: _igvCompra());
     if (error != null) warningNotification(error, fromTop: false);
   }
 
@@ -66,8 +82,9 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       warningNotification('Producto no encontrado: $code', fromTop: false);
       return;
     }
-    final error =
-        ref.read(purchaseFormProvider.notifier).addProduct(results.first);
+    final error = ref
+        .read(purchaseFormProvider.notifier)
+        .addProduct(results.first, igvRate: _igvCompra());
     if (error != null) warningNotification(error, fromTop: false);
   }
 
@@ -106,12 +123,19 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       warningNotification('Selecciona el proveedor', fromTop: false);
       return;
     }
+    // Como la web: el comprobante es obligatorio y va como serie-número.
+    if (!patronSerieNumero.hasMatch(form.comprobante.trim())) {
+      warningNotification('Ingresa el comprobante como serie-número (F001-123)',
+          fromTop: false);
+      return;
+    }
     if (form.items.isEmpty) {
       warningNotification('Agrega al menos un producto', fromTop: false);
       return;
     }
-    if (form.items.any((it) => it.precioCompra <= 0)) {
-      warningNotification('Hay items con precio de compra en 0', fromTop: false);
+    final errorItems = form.errorItems(igvRate);
+    if (errorItems != null) {
+      warningNotification(errorItems, fromTop: false);
       return;
     }
     if (form.tipoCompra == 'CONTADO' && form.metodoPago == null) {
@@ -136,14 +160,21 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
         ],
       ),
     );
-    if (confirmar != true) return;
+    if (confirmar != true || _enviando) return;
 
+    setState(() => _enviando = true);
     try {
+      // Un producto en otra moneda guarda su costo convertido con el tipo de cambio.
+      final List<Currency> monedas =
+          form.items.any((it) => monedaDeProducto(it.product) != 'PEN')
+              ? await CurrencyRepositoryImpl().getCurrencies()
+              : const [];
       await ref.read(purchaseFormProvider.notifier).submit(
             idPuntoVenta: idPuntoVenta,
             idEstacionVenta: idEstacionVenta,
             codigoMoneda: 'PEN',
             igvRate: igvRate,
+            monedas: monedas,
           );
       if (mounted) {
         successNotification('Compra registrada · stock ingresado',
@@ -152,6 +183,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
       }
     } catch (e) {
       errorNotification(e.toString(), fromTop: false);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
     }
   }
 
@@ -233,8 +266,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
           child: ElevatedButton.icon(
-            onPressed: form.submitting ? null : _registrar,
-            icon: form.submitting
+            onPressed: form.submitting || _enviando ? null : _registrar,
+            icon: form.submitting || _enviando
                 ? const SizedBox(
                     width: 16,
                     height: 16,
@@ -326,6 +359,8 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
                   initialValue: form.comprobante,
                   // Etiqueta corta y el ejemplo como pista: antes se cortaba.
                   decoration: _inputDeco('Número').copyWith(hintText: 'F001-123'),
+                  inputFormatters: [SerieNumeroFormatter()],
+                  textCapitalization: TextCapitalization.characters,
                   onChanged: notifier.setComprobante,
                 ),
               ),
@@ -380,8 +415,15 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
     final form = ref.watch(purchaseFormProvider);
     final item = form.items[index];
     final notifier = ref.read(purchaseFormProvider.notifier);
+    final igvRate = _igvCompra();
+    // La clave de la línea mantiene cada campo con su ítem al quitar otro.
+    final clave = item.clave;
+    final tieneOpciones = item.afectacion != afectacionInicial(item.product) ||
+        item.cantidadBonificada > 0 ||
+        item.descuento > 0;
 
     return Container(
+      key: ValueKey('item-$clave'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
       decoration: _cardDeco,
@@ -406,6 +448,7 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
             children: [
               Expanded(
                 child: TextFormField(
+                  key: ValueKey('cantidad-$clave'),
                   initialValue: _qty(item.cantidad),
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
@@ -413,17 +456,15 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))
                   ],
                   decoration: _inputDeco('Cantidad'),
-                  onChanged: (v) {
-                    final parsed = double.tryParse(v);
-                    if (parsed != null && parsed > 0) {
-                      notifier.setCantidad(index, parsed);
-                    }
-                  },
+                  // Vacío cuenta como 0: no deja el valor anterior escondido.
+                  onChanged: (v) =>
+                      notifier.setCantidad(index, double.tryParse(v) ?? 0),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: TextFormField(
+                  key: ValueKey('precio-$clave'),
                   initialValue: item.precioCompra > 0
                       ? item.precioCompra.toString()
                       : '',
@@ -432,24 +473,129 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))
                   ],
-                  decoration: _inputDeco('P. compra unit.'),
-                  onChanged: (v) {
-                    final parsed = double.tryParse(v);
-                    if (parsed != null) notifier.setPrecio(index, parsed);
-                  },
+                  decoration: _inputDeco(
+                      item.onerosa ? 'P. compra unit.' : 'Valor ref. unit.'),
+                  onChanged: (v) =>
+                      notifier.setPrecio(index, double.tryParse(v) ?? 0),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
                 width: 80,
-                child: Text('S/ ${_fmt.format(item.importe)}',
+                child: Text(
+                    item.onerosa
+                        ? 'S/ ${_fmt.format(item.importe(form.incIgv, igvRate))}'
+                        : 'Gratuito',
                     textAlign: TextAlign.right,
                     style: GoogleFonts.roboto(
                         fontSize: 13, fontWeight: FontWeight.w700)),
               ),
             ],
           ),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              key: ValueKey('opciones-$clave'),
+              initiallyExpanded: tieneOpciones,
+              tilePadding: const EdgeInsets.only(right: 6),
+              childrenPadding: const EdgeInsets.only(right: 6, bottom: 4),
+              dense: true,
+              title: Text(_resumenOpciones(item),
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              children: [
+                DropdownButtonFormField<String>(
+                  key: ValueKey('afectacion-$clave'),
+                  initialValue: item.afectacion,
+                  isExpanded: true,
+                  decoration: _inputDeco('Afectación'),
+                  items: [
+                    for (final e in afectacionesCompra.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) notifier.setAfectacion(index, v);
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('bonificada-$clave'),
+                        initialValue: item.cantidadBonificada > 0
+                            ? _qty(item.cantidadBonificada)
+                            : '',
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))
+                        ],
+                        decoration: _inputDeco('Bonificación (cant.)'),
+                        onChanged: (v) => notifier.setBonificada(
+                            index, double.tryParse(v) ?? 0),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        // Con la afectación en la clave, el campo se vacía al pasar a gratuita.
+                        key: ValueKey('descuento-$clave-${item.onerosa}'),
+                        enabled: item.onerosa,
+                        initialValue:
+                            item.descuento > 0 ? item.descuento.toString() : '',
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))
+                        ],
+                        decoration: _inputDeco('Descuento S/'),
+                        onChanged: (v) => notifier.setDescuento(
+                            index, double.tryParse(v) ?? 0),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (item.requiereLotes) _lotesRow(index, item),
         ],
+      ),
+    );
+  }
+
+  String _resumenOpciones(PurchaseFormItem item) {
+    final partes = <String>[afectacionesCompra[item.afectacion] ?? item.afectacion];
+    if (item.cantidadBonificada > 0) {
+      partes.add('+${_qty(item.cantidadBonificada)} bonif.');
+    }
+    if (item.descuento > 0) partes.add('desc. S/ ${_fmt.format(item.descuento)}');
+    return partes.join(' · ');
+  }
+
+  Widget _lotesRow(int index, PurchaseFormItem item) {
+    final esSerie = item.product.tipoLote == 'SERIE';
+    final completo = mismaCantidad(item.totalLotes, item.cantidadInventario);
+    return Padding(
+      padding: const EdgeInsets.only(right: 6, top: 2),
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor:
+              completo ? ColorSchema.primaryColor : Colors.orange.shade800,
+        ),
+        onPressed: () async {
+          final lotes = await LotesCompraSheet.show(context,
+              producto: item.product,
+              cantidad: item.cantidadInventario,
+              lotes: item.lotes);
+          if (lotes != null) {
+            ref.read(purchaseFormProvider.notifier).setLotes(index, lotes);
+          }
+        },
+        icon: Icon(completo ? Icons.check_circle_outline : Icons.layers_outlined,
+            size: 18),
+        label: Text(
+            '${esSerie ? 'Series' : 'Lotes'}: ${_qty(item.totalLotes)} de ${_qty(item.cantidadInventario)}'),
       ),
     );
   }
@@ -480,6 +626,11 @@ class _CreatePurchaseScreenState extends ConsumerState<CreatePurchaseScreen> {
           if (form.noGravado(igvRate) != 0)
             _totRow('Exonerado / inafecto',
                 'S/ ${_fmt.format(form.noGravado(igvRate))}'),
+          if (form.descuentoPorItem() > 0)
+            _totRow('Descuentos', '- S/ ${_fmt.format(form.descuentoPorItem())}'),
+          if (form.gratuito(igvRate) != 0)
+            _totRow('Gratuito (no se paga)',
+                'S/ ${_fmt.format(form.gratuito(igvRate))}'),
           _totRow('IGV ${(igvRate * 100).toStringAsFixed(0)}%',
               'S/ ${_fmt.format(form.montoIgv(igvRate))}'),
           const Divider(height: 16),
